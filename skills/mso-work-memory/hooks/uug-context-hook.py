@@ -29,6 +29,8 @@ DEFAULT_INTENTS = {"work-on-project"}
 UG_CANDIDATES = [
     Path.home() / ".claude" / "skills" / "uug-grounding" / "scripts" / "ug.py",
     Path.home() / ".codex" / "skills" / "uug-grounding" / "scripts" / "ug.py",
+    Path.home() / ".gemini" / "config" / "skills" / "uug-grounding" / "scripts" / "ug.py",
+    Path.home() / ".gemini" / "antigravity" / "skills" / "uug-grounding" / "scripts" / "ug.py",
     Path.home() / ".agents" / "skills" / "uug-grounding" / "scripts" / "ug.py",
 ]
 

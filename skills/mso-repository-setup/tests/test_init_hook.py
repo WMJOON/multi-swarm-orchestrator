@@ -178,6 +178,7 @@ def test_antigravity_hook_registers_full_provider_parity(init_mod, project, monk
     # PostToolUse matcher targets Antigravity tool names, not Claude's.
     matcher = section["PostToolUse"][0]["matcher"]
     assert "run_command" in matcher and "write_to_file" in matcher
+    assert "write_file" in matcher and "edit_file" in matcher
 
     stop = _agy_flat_commands(section, "Stop")
     assert any("stop-check.sh" in c for c in stop)
@@ -186,12 +187,14 @@ def test_antigravity_hook_registers_full_provider_parity(init_mod, project, monk
     pre = _agy_flat_commands(section, "PreInvocation")
     assert any("adapter_antigravity.py session" in c and "work-memory-check.sh" in c for c in pre)
     assert any("adapter_antigravity.py session" in c and "release-context.sh" in c for c in pre)
+    assert any("adapter_antigravity.py session" in c and "standing-context-hook.py" in c for c in pre)
     assert any("adapter_antigravity.py turn" in c and "workflow-context-hook.py" in c for c in pre)
     assert not any("uug-context-hook.py" in c for c in pre)
 
-    # every command routes through the camelCase adapter
+    # every command routes through the camelCase adapter and steps up if cwd == .agents/
     for cmd in post + stop + pre:
         assert "adapter_antigravity.py" in cmd
+        assert "[ -d .agents ] || cd ..;" in cmd
 
     scripts = project / ".agents" / "scripts"
     assert (scripts / "adapter_antigravity.py").exists()

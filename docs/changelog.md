@@ -1,5 +1,25 @@
 # 변경 이력
 
+## v0.16.4 (2026-11-29) — Antigravity(`agy`) provider 실규격 정합 및 standing-context 훅 패리티
+
+> (작업은 2026-11-20 에 이뤄졌고, 그 사이 v0.16.3 이 먼저 나가 v0.16.4 로 낸다.) Antigravity(`agy` CLI / 2.0) 공식 `hooks.json` 규격(hook 프로세스 `cwd`, 도구명·PascalCase 인자, `lastUserInput`, `continuationActive`)과 v0.16.0 에서 추가된 `standing-context-hook.py` 를 `--provider antigravity` 에 맞춰 정합화했다.
+
+### Fixed & Changed
+
+- **`mso-work-memory` v0.12.2 (`hooks/adapter_antigravity.py`, `hooks/uug-context-hook.py`)**:
+  - **도구명·인자 정규화**: `write_file` → `Write`, `edit_file` → `Edit` 매핑을 추가하고, Antigravity 의 PascalCase 도구 인자(`CommandLine` → `command`, `Path`/`TargetFile` → `file_path`)를 보강해 `auditlog.py` 가 빈 요약 대신 실제 명령과 파일 경로를 기록한다.
+  - **`PreInvocation` 발화 추출**: 공통 입력 필드 `lastUserInput` 을 우선 사용하고, 폴백인 `transcript.jsonl` 파서도 Antigravity 실제 레코드 형식(`type: "USER_INPUT"` / `source: "USER_EXPLICIT"`)을 인식한다.
+  - **`Stop` 무한루프 방지**: `continuationActive` 입력 필드를 `stop_hook_active` 로 전달한다.
+  - **실행 `cwd` 및 경로 해석**: Antigravity 는 `hooks.json` 이 위치한 디렉터리(`.agents/`)를 hook 프로세스 `cwd` 로 삼으므로, `adapter_antigravity.py` 가 대상 스크립트를 `project_dir` 및 어댑터 자신의 디렉터리 기준으로도 해석하고 하위 훅 실행 `cwd` 를 `project_dir` 로 고정한다.
+  - **전역 스킬 탐색 경로**: `uug-context-hook.py` 의 `UG_CANDIDATES` 에 `~/.gemini/config/skills/` 및 `~/.gemini/antigravity/skills/` 를 추가했다.
+- **`mso-repository-setup` v0.13.3 (`scripts/init.py`)**:
+  - **`standing-context-hook.py` 등록**: `--hook --provider antigravity` 시 `PreInvocation`(`session` 모드)에 `standing-context-hook.py` 를 등록해 Claude/Codex 와 패리티를 맞췄다.
+  - **`PostToolUse` matcher 확장**: `run_command|write_file|edit_file|write_to_file|replace_file_content|multi_replace_file_content`.
+  - **`.agents/hooks.json` `cwd` 보정**: 명령 앞에 `[ -d .agents ] || cd ..; ` 를 붙여 hook 프로세스 `cwd` 가 `.agents/` 여도 프로젝트 루트 기준으로 어댑터를 호출한다.
+  - **전역 스킬 탐색 후보**: `_hook_candidates`, `_find_uug_ug`, `_scaffold_skill_candidates` 에 `~/.gemini/config/skills/` 와 `~/.gemini/antigravity/skills/` 를 추가했다.
+- **`mso-scaffold-design` v0.12.1 (`hooks/scaffold-check.sh`)**:
+  - `sf_node.py` 전역 스킬 탐색 경로에 `~/.gemini/config/skills/` 와 `~/.gemini/antigravity/skills/` 를 추가했다.
+
 ## v0.16.3 (2026-11-29) — 워크플로 노드·워크플로 IRI 리졸버 (`wf_resolve.py`)
 
 > UUG 같은 호출자가 `라벨 → IRI` 까지만 알고, 그 IRI 가 무엇인지는 MSO 가 답하도록 해석을 MSO 쪽으로 모았다. 호출자가 ABox 형식(v0.6·v0.7, 하위 폴더, 흐름 순서, 판단 기준 문장)을 따로 알아 어휘가 바뀔 때마다 깨지던 문제를 없앤다.
