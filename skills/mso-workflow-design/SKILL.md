@@ -16,7 +16,7 @@ description: >
   (4) user/agent decision subject 명시,
   (5) 모듈 간 dependencies 선언.
 metadata:
-  version: "0.14.2"
+  version: "0.14.3"
 ---
 
 # MSO Workflow Design v2
@@ -618,3 +618,23 @@ pyshacl>=0.31    # migration gate 로컬 shape/feedback-loop 검증
 - **관측 스킬**: `mso-graph-observability` — repository topology + workflow별 sub-graph 생성
 - **legacy root-workflow 템플릿**: [assets/root-workflow-template.yaml](assets/root-workflow-template.yaml)
 - **legacy 모듈 템플릿**: [assets/module-workflow-template-00.yaml](assets/module-workflow-template-00.yaml)
+
+## 노드·워크플로 해석 (`wf_resolve.py`)
+
+호출자(예: UUG)가 `라벨 → IRI` 까지만 알고, 그 IRI 가 무엇인지는 이 리졸버가 답한다. 저장소 워크플로 ABox
+(`agent-context/workflow/**/*.abox.ttl`, v0.6 `hasNode`·`Step` 과 v0.7 `inWorkflow`·`Execution`·`Edge` 모두)를
+읽기 전용으로 해석한다. 구분은 클래스 이름이 아니라 존재하는 `rdf:type` 으로 한다.
+
+```
+python3 scripts/wf_resolve.py resolve --repo <저장소> --iri <IRI> [--step N] [--format json|brief]
+python3 scripts/wf_resolve.py list  --repo <저장소>
+python3 scripts/wf_resolve.py find  --repo <저장소> <label 일부>
+python3 scripts/wf_resolve.py check --repo <저장소> --iri <IRI> ...   # 해석 안 되면 종료 코드 1
+```
+
+- 종류: `workflow` | `execution-task` | `decision` | `eval` | `event`. 절차 문구는 `wf:instruction` →
+  `wf:description` → `wf:decisionCriteria` 순으로 고른다.
+- 워크플로는 흐름 순서(`wf:next`, 분기 `gotoNode`, `wf:Edge` 의 from→to)의 단계 목록과 첫 단계를 주고,
+  나머지 단계는 `--step N` 으로 펼친다(요약 우선, 필요할 때 펼침: `wm_context.py` 의 점진적 주입과 같은 원칙).
+- `wm_context.py node --ttl` 의 `node_fields_from_ttl` 은 v0.6 한 파일만 읽는다. v0.7 ABox 를 다루려면 이 리졸버를 쓰도록 이전하는 것이 후속 과제다.
+
