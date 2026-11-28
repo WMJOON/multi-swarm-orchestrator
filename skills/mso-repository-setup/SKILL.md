@@ -20,7 +20,7 @@ description: >
       Stop/PreInvocation) 에 work-memory/scaffold-check hook 을 adapter_antigravity.py
       경유로 등록 (SessionStart/UserPromptSubmit 미대응 이벤트는 PreInvocation 으로 근사).
 metadata:
-  version: "0.13.2"
+  version: "0.13.3"
   triggers:
     - "v0.8.1 적용"
     - "Hermes 설정 정리"
@@ -110,21 +110,19 @@ Claude/Codex 의 `SessionStart`/`UserPromptSubmit`/`PreCompact` 에 직접 대�
 |---|---|---|---|
 | `PostToolUse` | `posttooluse` | (그대로) | auditlog.py, scaffold-check.sh |
 | `Stop` | `stop` | (그대로) | stop-check.sh, commit-work-memory.sh |
-| `PreInvocation`, `invocationNum==0` | `session` | `SessionStart` | work-memory-check.sh, release-context.sh |
+| `PreInvocation`, `invocationNum==0` | `session` | `SessionStart` | work-memory-check.sh, release-context.sh, standing-context-hook.py |
 | `PreInvocation`, 매 호출 | `turn` | `UserPromptSubmit` | workflow-context-hook.py, uug-context-hook.py |
 
 hooks.json 최상위는 event 가 아니라 hook-name(`mso-work-memory`)으로 키잉되며,
-`PostToolUse` 만 Claude/Codex 처럼 matcher(`run_command|write_to_file|
+`PostToolUse` 만 Claude/Codex 처럼 matcher(`run_command|write_file|edit_file|write_to_file|
 replace_file_content|multi_replace_file_content`)+hooks 그룹 구조이고 `Stop`/
 `PreInvocation` 은 matcher 없이 handler 가 배열에 바로 들어가는 flat 구조다.
 `PreCompact` 대응 이벤트는 없어 등록하지 않는다(known gap).
 
-> **미검증 가정** — hook 프로세스의 cwd 가 workspace root 라고 가정해 명령을
-> 상대경로(`.agents/scripts/...`)로 생성한다. 실제 Antigravity 환경에서
-> `--hook --provider antigravity` 최초 적용 후 `PostToolUse`/`Stop` 이 실제로
-> 발화하는지 확인 필요 — 상세 근거와 미검증 항목 목록은 이 프로젝트
-> `planning/mso-PLAN-antigravity-provider-support.md` (repository-test 밖,
-> 프로젝트 루트 기준) 참조.
+> **cwd 보정** — Antigravity 공식 규격상 hook 프로세스의 working directory 는
+> `hooks.json` 이 놓인 디렉터리(`.agents/`)이므로, 생성되는 명령 앞에
+> `[ -d .agents ] || cd ..; ` 를 두어 `.agents/` 와 프로젝트 루트 양쪽에서
+> 동일하게 동작하도록 보장한다.
 
 ## Flow (다음 진입점)
 

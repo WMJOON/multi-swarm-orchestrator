@@ -59,6 +59,8 @@ find_tool() {
     "$script_dir/sf_node.py" \
     "$HOME/.codex/skills/mso-scaffold-design/scripts/sf_node.py" \
     "$HOME/.claude/skills/mso-scaffold-design/scripts/sf_node.py" \
+    "$HOME/.gemini/config/skills/mso-scaffold-design/scripts/sf_node.py" \
+    "$HOME/.gemini/antigravity/skills/mso-scaffold-design/scripts/sf_node.py" \
     "$HOME/.agents/skills/mso-scaffold-design/scripts/sf_node.py"
   do
     if [ -f "$candidate" ]; then

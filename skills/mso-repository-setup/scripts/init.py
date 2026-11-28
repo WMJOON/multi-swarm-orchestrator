@@ -588,6 +588,8 @@ def _hook_candidates() -> list[Path]:
         skill_root / "mso-work-memory" / "hooks",
         Path.home() / ".claude" / "skills" / "mso-work-memory" / "hooks",
         Path.home() / ".codex" / "skills" / "mso-work-memory" / "hooks",
+        Path.home() / ".gemini" / "config" / "skills" / "mso-work-memory" / "hooks",
+        Path.home() / ".gemini" / "antigravity" / "skills" / "mso-work-memory" / "hooks",
         Path.home() / ".agents" / "skills" / "mso-work-memory" / "hooks",
     ]
 
@@ -602,6 +604,8 @@ def _find_uug_ug() -> Path | None:
     candidates = [
         Path.home() / ".claude" / "skills" / "uug-grounding" / "scripts" / "ug.py",
         Path.home() / ".codex" / "skills" / "uug-grounding" / "scripts" / "ug.py",
+        Path.home() / ".gemini" / "config" / "skills" / "uug-grounding" / "scripts" / "ug.py",
+        Path.home() / ".gemini" / "antigravity" / "skills" / "uug-grounding" / "scripts" / "ug.py",
         Path.home() / ".agents" / "skills" / "uug-grounding" / "scripts" / "ug.py",
     ]
     return next((p for p in candidates if p.exists()), None)
@@ -614,6 +618,8 @@ def _scaffold_skill_candidates() -> list[Path]:
         skill_root / "mso-scaffold-design",
         Path.home() / ".claude" / "skills" / "mso-scaffold-design",
         Path.home() / ".codex" / "skills" / "mso-scaffold-design",
+        Path.home() / ".gemini" / "config" / "skills" / "mso-scaffold-design",
+        Path.home() / ".gemini" / "antigravity" / "skills" / "mso-scaffold-design",
         Path.home() / ".agents" / "skills" / "mso-scaffold-design",
     ]
 
@@ -656,7 +662,7 @@ def _upsert_hook(hooks: dict, event: str, matcher: str | None, command: str, mar
 # event 배열에 바로 들어가는 flat 구조라 별도 helper 가 필요하다.
 # (antigravity.google/docs/hooks/, 확인: 2026-08-28)
 ANTIGRAVITY_HOOK_NAME = "mso-work-memory"
-ANTIGRAVITY_TOOL_MATCHER = "run_command|write_to_file|replace_file_content|multi_replace_file_content"
+ANTIGRAVITY_TOOL_MATCHER = "run_command|write_file|edit_file|write_to_file|replace_file_content|multi_replace_file_content"
 
 
 def _upsert_flat_hook(section: dict, event: str, command: str, marker: str):
@@ -706,19 +712,21 @@ def _write_antigravity_hooks(
 ) -> int:
     """.agents/hooks.json 을 구성한다.
 
-    Antigravity 에는 SessionStart/UserPromptSubmit/PreCompact 에 대응하는 이벤트가
+    Antigravity 에는 UserPromptSubmit/PreCompact 에 대응하는 이벤트가
     없다 — 대신 PreInvocation(모델 호출 직전, 매 턴)을 두 모드로 나눠 근사한다:
-      session 모드 (invocationNum == 0 에서만 실행) : work-memory-check, release-context
+      session 모드 (invocationNum == 0 에서만 실행) : work-memory-check, release-context, standing-context-hook
       turn 모드    (매 invocation 마다 실행)         : workflow-context-hook, uug-context-hook
+    또한 Antigravity 공식 규격상 hook 프로세스의 working directory 는 hooks.json 이 놓인
+    디렉터리(.agents/)로 설정되므로 `[ -d .agents ] || cd ..; ` 프리픽스로 워크스페이스 루트에서도,
+    .agents/ 에서도 동일하게 실행되도록 보장한다.
     adapter_antigravity.py 가 이 모드 게이팅과 camelCase 변환을 담당한다.
-    상세 근거: mso-PLAN-antigravity-provider-support.md.
     """
     sd = f"{provider_dir_name}/scripts"
     adapter = f"{sd}/adapter_antigravity.py"
     worthy_env = f'WM_WORTHY_PATHS="{worthy_paths}" ' if worthy_paths else ""
 
     def wrap(mode: str, script: str, extra_env: str = "") -> str:
-        return f"{extra_env}python3 {adapter} {mode} -- {sd}/{script}"
+        return f"[ -d .agents ] || cd ..; {extra_env}python3 {adapter} {mode} -- {sd}/{script}"
 
     auditlog_cmd = wrap("posttooluse", "auditlog.py")
     scaffold_cmd = wrap("posttooluse", "scaffold-check.sh", f"MSO_SCAFFOLD_TOOL={sd}/sf_node.py ")
@@ -726,6 +734,7 @@ def _write_antigravity_hooks(
     commit_cmd = wrap("stop", "commit-work-memory.sh")
     check_cmd = wrap("session", "work-memory-check.sh", worthy_env)
     release_ctx_cmd = wrap("session", "release-context.sh")
+    standing_ctx_cmd = wrap("session", "standing-context-hook.py")
     workflow_ctx_cmd = wrap("turn", "workflow-context-hook.py")
     uug_context_cmd = wrap("turn", "uug-context-hook.py")
 
@@ -735,6 +744,7 @@ def _write_antigravity_hooks(
     _upsert_flat_hook(agy_section, "Stop", commit_cmd, "commit-work-memory.sh")
     _upsert_flat_hook(agy_section, "PreInvocation", check_cmd, "work-memory-check.sh")
     _upsert_flat_hook(agy_section, "PreInvocation", release_ctx_cmd, "release-context.sh")
+    _upsert_flat_hook(agy_section, "PreInvocation", standing_ctx_cmd, "standing-context-hook.py")
     _upsert_flat_hook(agy_section, "PreInvocation", workflow_ctx_cmd, "workflow-context-hook.py")
     if uug_present:
         _upsert_flat_hook(agy_section, "PreInvocation", uug_context_cmd, "uug-context-hook.py")
@@ -748,14 +758,11 @@ def _write_antigravity_hooks(
     uug_note = " + uug-context(turn)" if uug_present else ""
     print(f"  + .agents/hooks.json 갱신 (PostToolUse auditlog/scaffold-check + "
           f"Stop stop-check/commit-work-memory + PreInvocation[session] work-memory-check/"
-          f"release-context + PreInvocation[turn] workflow-context{uug_note})")
+          f"release-context/standing-context + PreInvocation[turn] workflow-context{uug_note})")
     if not uug_present:
         print("  · uug-grounding 미설치 감지 — uug-context-hook(PreInvocation turn) 등록 생략.")
     if worthy_paths:
         print(f"    WM_WORTHY_PATHS : {worthy_paths}")
-    print()
-    print("  ! 미검증 가정: hook 프로세스 cwd == workspace root. 최초 실사용 시 검증 필요")
-    print(f"    (상세: mso-PLAN-antigravity-provider-support.md)")
     print()
     print(f"✓ Hook 등록 완료: {settings_path}")
     return 0

@@ -43,10 +43,28 @@ def _strip_ansi(text: str) -> str:
 # auditlog.py/scaffold-check.sh 는 굵은 카테고리(명령 실행 vs 파일쓰기)만 구분한다.
 TOOL_NAME_MAP = {
     "run_command": "Bash",
+    "write_file": "Write",
     "write_to_file": "Write",
+    "edit_file": "Edit",
     "replace_file_content": "Edit",
     "multi_replace_file_content": "MultiEdit",
 }
+
+
+def _normalize_tool_input(args: dict) -> dict:
+    """Antigravity 도구 인자(CommandLine, Path, TargetFile 등 PascalCase)를
+    기존 훅(auditlog.py 등)이 기대하는 snake_case(command, file_path)로 보강한다."""
+    if not isinstance(args, dict):
+        return {}
+    out = dict(args)
+    if "command" not in out and "CommandLine" in out:
+        out["command"] = out["CommandLine"]
+    if "file_path" not in out:
+        for key in ("Path", "TargetFile", "path", "target_file"):
+            if key in out:
+                out["file_path"] = out[key]
+                break
+    return out
 
 
 def _read_stdin_json() -> dict:
@@ -75,7 +93,8 @@ def _last_user_message(transcript_path: str) -> str:
         if not isinstance(entry, dict):
             continue
         role = entry.get("role") or entry.get("type")
-        if role in ("user", "user_message"):
+        source = entry.get("source")
+        if role in ("user", "user_message", "USER_INPUT") or source == "USER_EXPLICIT":
             content = entry.get("content") or entry.get("text") or ""
             if isinstance(content, list):
                 content = " ".join(
@@ -89,6 +108,8 @@ def _project_dir(agy: dict) -> str:
     paths = agy.get("workspacePaths") or []
     if paths:
         return str(paths[0])
+    if agy.get("cwd"):
+        return str(agy["cwd"])
     return os.environ.get("PROJECT_DIR", os.getcwd())
 
 
@@ -101,19 +122,19 @@ def build_legacy_input(mode: str, agy: dict) -> dict:
             "hook_event_name": "PostToolUse",
             "session_id": session_id,
             "tool_name": TOOL_NAME_MAP.get(name, name),
-            "tool_input": tool_call.get("args") or {},
+            "tool_input": _normalize_tool_input(tool_call.get("args") or {}),
         }
     if mode == "stop":
         return {
             "hook_event_name": "Stop",
             "session_id": session_id,
-            "stop_hook_active": False,
+            "stop_hook_active": bool(agy.get("continuationActive", False)),
         }
     if mode == "session":
         return {"hook_event_name": "SessionStart", "session_id": session_id}
     if mode == "turn":
-        prompt = _last_user_message(agy.get("transcriptPath", ""))
-        return {"hook_event_name": "UserPromptSubmit", "session_id": session_id, "prompt": prompt}
+        prompt = agy.get("lastUserInput") or _last_user_message(agy.get("transcriptPath", ""))
+        return {"hook_event_name": "UserPromptSubmit", "session_id": session_id, "prompt": str(prompt)}
     return {}
 
 
@@ -133,12 +154,26 @@ def build_output(mode: str, stdout: str) -> dict:
     return {}
 
 
-def _run_target(script_args: list[str], legacy_input: dict, env: dict) -> str:
-    script = Path(script_args[0])
+def _resolve_script(script_arg: str, project_dir: str) -> Path:
+    script = Path(script_arg)
+    if script.exists():
+        return script.resolve()
+    cand_proj = Path(project_dir) / script
+    if cand_proj.exists():
+        return cand_proj.resolve()
+    cand_here = Path(__file__).resolve().parent / script.name
+    if cand_here.exists():
+        return cand_here
+    return script
+
+
+def _run_target(script_args: list[str], legacy_input: dict, env: dict, project_dir: str) -> str:
+    script = _resolve_script(script_args[0], project_dir)
     if script.suffix == ".sh":
         runner = ["bash", str(script), *script_args[1:]]
     else:
         runner = [sys.executable, str(script), *script_args[1:]]
+    run_cwd = project_dir if Path(project_dir).is_dir() else None
     try:
         result = subprocess.run(
             runner,
@@ -147,6 +182,7 @@ def _run_target(script_args: list[str], legacy_input: dict, env: dict) -> str:
             text=True,
             timeout=25,
             env=env,
+            cwd=run_cwd,
         )
     except Exception:
         return ""
@@ -170,7 +206,7 @@ def main() -> None:
 
     agy = _read_stdin_json()
 
-    if mode == "session" and agy.get("invocationNum", 0) != 0:
+    if mode == "session" and agy.get("hookEventName") != "SessionStart" and agy.get("invocationNum", 0) != 0:
         print("{}")
         return
 
@@ -181,7 +217,7 @@ def main() -> None:
     env.setdefault("PROJECT_DIR", project_dir)
     env.setdefault("WORKMEM_DIR", str(Path(project_dir) / "agent-context" / "work-memory"))
 
-    stdout = _run_target(script_args, legacy_input, env)
+    stdout = _run_target(script_args, legacy_input, env, project_dir)
     print(json.dumps(build_output(mode, stdout), ensure_ascii=False))
 
 
