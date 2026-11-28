@@ -100,19 +100,30 @@ fi
 
 [ "$failed" -eq 0 ] && exit 0
 
-cat <<EOF
-[scaffold-check] index SSOT and filesystem may be out of sync.
+REPORT="[scaffold-check] index SSOT and filesystem may be out of sync.
 
 Run:
-  python3 "$TOOL" validate "$INDEX"
-  python3 "$TOOL" inventory "$INDEX"
+  python3 '$TOOL' validate '$INDEX'
+  python3 '$TOOL' inventory '$INDEX'
 
 --- validate ---
 $validate_out
 
 --- inventory ---
-$inventory_out
-EOF
+$inventory_out"
+
+if [ -n "$HOOK_EVENT" ]; then
+  # Hook run: Codex/Claude parse stdout as JSON, so emit additionalContext
+  # instead of plain text (plain text => "invalid post-tool-use JSON output").
+  REPORT="$REPORT" HOOK_EVENT="$HOOK_EVENT" python3 -c '
+import json, os
+print(json.dumps({"hookSpecificOutput": {
+    "hookEventName": os.environ["HOOK_EVENT"],
+    "additionalContext": os.environ["REPORT"]}}, ensure_ascii=False))
+'
+else
+  printf '%s\n' "$REPORT"
+fi
 
 [ "${MSO_SCAFFOLD_CHECK_STRICT:-0}" = "1" ] && exit 1
 exit 0

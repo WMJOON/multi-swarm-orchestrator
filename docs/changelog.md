@@ -1,5 +1,14 @@
 # 변경 이력
 
+## v0.16.5 (2026-11-29) — `scaffold-check.sh` 훅 출력을 JSON 으로 (Codex/Claude `invalid post-tool-use JSON output` 수정)
+
+> 훅 실행 때 일반 텍스트를 stdout 으로 내면 훅 출력을 JSON 으로 파싱하는 Codex·Claude Code 가 "invalid post-tool-use JSON output" 으로 처리했다.
+
+### Fixed
+
+- **`mso-scaffold-design` v0.12.2 (`hooks/scaffold-check.sh`)**: 표준입력 JSON 의 `hook_event_name` 이 있으면(훅 실행) 불일치 보고서를 `{"hookSpecificOutput": {"hookEventName": ..., "additionalContext": ...}}` JSON 으로 내보낸다. 이벤트가 없는 수동 실행은 이전처럼 일반 텍스트다. 명령 안내의 따옴표를 큰따옴표에서 작은따옴표로 바꿨다(JSON 안에서 읽기 쉽게).
+- 시험 3건 추가(`tests/test_scaffold_check_hook.py`): 훅 실행의 JSON 출력(PostToolUse, SessionStart), 수동 실행의 일반 텍스트, 정상일 때 두 모드 모두 무출력. 수정 전 스크립트에서는 첫 시험이 실패한다.
+
 ## v0.16.4 (2026-11-29) — Antigravity(`agy`) provider 실규격 정합 및 standing-context 훅 패리티
 
 > (작업은 2026-11-20 에 이뤄졌고, 그 사이 v0.16.3 이 먼저 나가 v0.16.4 로 낸다.) Antigravity(`agy` CLI / 2.0) 공식 `hooks.json` 규격(hook 프로세스 `cwd`, 도구명·PascalCase 인자, `lastUserInput`, `continuationActive`)과 v0.16.0 에서 추가된 `standing-context-hook.py` 를 `--provider antigravity` 에 맞춰 정합화했다.
