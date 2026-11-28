@@ -1,5 +1,20 @@
 # 변경 이력
 
+## v0.16.3 (2026-11-29) — 워크플로 노드·워크플로 IRI 리졸버 (`wf_resolve.py`)
+
+> UUG 같은 호출자가 `라벨 → IRI` 까지만 알고, 그 IRI 가 무엇인지는 MSO 가 답하도록 해석을 MSO 쪽으로 모았다. 호출자가 ABox 형식(v0.6·v0.7, 하위 폴더, 흐름 순서, 판단 기준 문장)을 따로 알아 어휘가 바뀔 때마다 깨지던 문제를 없앤다.
+
+### Added
+
+- **`mso-workflow-design` v0.14.3 — `scripts/wf_resolve.py`**: 저장소 워크플로 ABox(`agent-context/workflow/**/*.abox.ttl`)를 읽기 전용으로 해석한다. v0.6(`hasNode`·`Step`)과 v0.7(`inWorkflow`·`Execution`·`Edge`) 형식을 모두 읽고 하위 폴더도 읽는다.
+  - `resolve --repo R --iri IRI [--step N] [--format json|brief]`: 종류(`workflow`/`execution-task`/`decision`/`eval`/`event`, `rdf:type` 으로 판별), label, 절차 문구(`instruction` → `description` → `decisionCriteria`), 소속 워크플로. 워크플로는 흐름 순서(`wf:next`·분기·`wf:Edge`)의 단계 목록과 첫 단계를 주고 나머지는 `--step N` 으로 펼친다(요약 우선).
+  - `list`, `find`, `check`(해석 안 되는 IRI 가 있으면 종료 코드 1).
+  - 테스트 9건 추가.
+
+### 알려진 후속
+
+- `wm_context.py node --ttl` 의 `node_fields_from_ttl` 은 v0.6 한 파일만 읽는다. v0.7 ABox 를 다루려면 이 리졸버로 이전한다.
+
 ## v0.16.1 (2026-11-18) — 투영 회귀 수정 (존재하지 않는 대상의 `references`)
 
 > v0.16.0 에서 relation 대상 판정을 알려진 id 형식으로 좁히면서 생긴 회귀다. 실제 기록(이행 후)의 SHACL 검증에서 발견했다.
