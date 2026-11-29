@@ -132,6 +132,23 @@ def resolve(g: Graph, iri: str, step: int | None = None) -> dict | None:
     return out
 
 
+def find_nodes(g: Graph, local_id: str) -> list[str]:
+    """IRI 의 마지막 경로 조각이 local_id 와 같은 노드 IRI 목록(v0.6·v0.7 공통). 워크플로 레일 밖 id 는 빈 목록."""
+    out = set()
+    for s in set(g.subjects(RDF.type, WF.Node)) | {s for c in _STEP_TYPES for s in g.subjects(RDF.type, c)}:
+        if isinstance(s, URIRef) and str(s).rstrip("/").rsplit("/", 1)[-1] == local_id:
+            out.add(str(s))
+    return sorted(out)
+
+
+def workflow_of(g: Graph, node: str) -> str | None:
+    """노드가 속한 워크플로 IRI. v0.6 은 hasNode 역방향, v0.7 은 inWorkflow 로 찾는다. 없으면 None."""
+    n = URIRef(node)
+    for wf in list(g.subjects(WF.hasNode, n)) + list(g.objects(n, WF.inWorkflow)):
+        return str(wf)
+    return None
+
+
 def _clip(s: str | None, limit: int) -> str:
     s = s or ""
     return s if len(s) <= limit else s[:limit].rstrip() + "…(전문은 저장소 워크플로)"

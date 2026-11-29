@@ -413,6 +413,34 @@
      "required": true
     }
    }
+  },
+  "worklog": {
+   "class": "WorkLog",
+   "metadata": {
+    "nodeIri": {
+     "property": "workflowNode",
+     "kind": "object",
+     "range": "WorkflowNode",
+     "required": true
+    },
+    "workflowIri": {
+     "property": "workflow",
+     "kind": "object",
+     "range": "WorkflowNode",
+     "required": true
+    },
+    "fromNodeIri": {
+     "property": "fromNode",
+     "kind": "object",
+     "range": "WorkflowNode"
+    },
+    "transition": {
+     "property": "transition",
+     "kind": "datatype",
+     "datatype": "string",
+     "required": true
+    }
+   }
   }
  }
 }

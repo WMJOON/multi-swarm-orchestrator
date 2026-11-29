@@ -365,6 +365,10 @@ def _metadata_triples(subject: str, key: str, value: Any, defn: dict[str, Any] |
             out.append((subject, pred, I(module_iri(item))))
         elif defn["range"] == "Entry":
             out.append((subject, pred, I(entry_iri(item))))
+        elif defn["range"] == "WorkflowNode":
+            if not item.startswith(("http://", "https://")):
+                return None               # 노드·워크플로는 ABox 의 IRI 로만 적는다(id 만 있으면 원문 보존)
+            out.append((subject, pred, I(item)))
         else:
             return None
     return out

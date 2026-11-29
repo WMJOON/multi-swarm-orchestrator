@@ -21,7 +21,7 @@ description: >
       camelCase hooks.json(PostToolUse/Stop/PreInvocation) 을 기존 snake_case
       훅 계약으로 변환한다 (등록은 mso-repository-setup 담당).
 metadata:
-  version: "0.12.2"
+  version: "0.17.0"
 ---
 
 # MSO Work Memory
@@ -332,6 +332,18 @@ python wm_context.py cursor set development-s-001 --ttl agent-context/workflow/r
 python wm_context.py cursor show     # 없으면 무출력
 python wm_context.py cursor clear    # node 이탈 시
 ```
+
+**전이 기록 (v0.17.0)**: `cursor set --repo <저장소>` 로 노드를 옮기면 그 노드가 속한 **저장소**의 `agent-context/work-memory/worklog/worklog.nt` 에 WL 한 건(N-Triples)이 덧붙는다. 현재 세션 저장소에는 쓰지 않는다.
+
+```bash
+python wm_context.py cursor set ca-s-010 --repo /path/to/corpus-analysis-mcp
+```
+
+- 노드는 local id(`ca-s-010`)나 ABox IRI 로 준다. `--repo` 가 있으면 엄격하다: 해석이 안 되거나 저장소에 work-memory 가 없으면 종료 코드 1, 커서와 기록 모두 바뀌지 않는다.
+- `--repo` 가 없으면 기존 동작을 유지한다: 커서만 쓰고, 현재 프로젝트에서 해석될 때만 WL 을 남긴다.
+- WL 은 `node`(local id, 훅 매핑용)와 `nodeIri`·`workflowIri`·`fromNodeIri`(같은 저장소 안의 직전 노드)를 가진다. 노드·워크플로 값은 IRI 객체다(`sh:nodeKind sh:IRI`).
+- 커서 JSON 은 `repo`·`node_iri`·`workflow_iri`·`set_at` 을 함께 적는다. 주입 훅(`workflow-context-hook.py`)은 `repo` 가 있으면 그 저장소의 work-memory 에서 주입한다.
+- 이 WL 은 저장소 안에 쓰이며 `commit-work-memory.sh` 는 현재 세션 저장소만 커밋한다. 다른 저장소의 WL 은 그 저장소에서 직접 커밋한다.
 
 - **cursor 위치**: `.mso/state/workflow-cursor.json` — provider-neutral gitignore 대상. v0.10.0의 `.claude/state/workflow-cursor.json`은 읽기·삭제 fallback으로 지원한다. 가변 상태이므로 append-only JSONL에 두지 않는다.
 - **훅**: `hooks/workflow-context-hook.py` (`UserPromptSubmit`, Claude/Codex 공통). cursor가 없으면 무출력이다. `MSO_WORKFLOW_CONTEXT_TOP_K`(기본 3), `MSO_WORKFLOW_CONTEXT_DISABLED=1`.

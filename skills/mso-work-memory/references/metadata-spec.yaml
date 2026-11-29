@@ -157,3 +157,13 @@ types:
     metadata:
       statement: {property: statement, kind: datatype, datatype: string, required: true}
       status:    {property: principleStatus, kind: object, vocab: principleStatus, required: true}
+
+  # 워크플로 노드 실행 전이(cursor 이동). 노드·워크플로는 TTL ABox 의 IRI 를 그대로 가리킨다(WorkflowNode).
+  # 기록 위치는 워크플로가 속한 저장소의 worklog/worklog.nt (wm_context.py cursor set --repo).
+  worklog:
+    class: WorkLog
+    metadata:
+      nodeIri:     {property: workflowNode, kind: object, range: WorkflowNode, required: true}
+      workflowIri: {property: workflow, kind: object, range: WorkflowNode, required: true}
+      fromNodeIri: {property: fromNode, kind: object, range: WorkflowNode}
+      transition:  {property: transition, kind: datatype, datatype: string, required: true}

@@ -1,3 +1,22 @@
+## v0.17.0 (2026-11-29) — 워크플로 노드 전이를 해당 저장소의 worklog(N-Triples)에 기록
+
+### Added
+
+- **`cursor set --repo <저장소>`** (`mso-work-memory`): 노드를 옮기면 그 노드가 속한 저장소의 `agent-context/work-memory/worklog/worklog.nt` 에 WL 한 건을 덧붙인다. 노드·워크플로·직전 노드는 ABox IRI 객체로 적는다(`nodeIri`·`workflowIri`·`fromNodeIri`, `sh:nodeKind sh:IRI`). 해석은 `mso-workflow-design/scripts/wf_resolve.py` 의 `find_nodes`·`workflow_of` 가 한다.
+- `metadata-spec.yaml` 에 `worklog` 타입과 `WorkflowNode` 범위(IRI)를 추가했다. TBox·shapes·spec JSON 은 `wm_gen_vocab.py` 로 생성했다.
+- 시험 6건(`tests/test_wm_worklog_transition.py`): 대상 저장소에만 기록, 해석 실패 시 무기록, work-memory 없는 저장소, 직전 노드 연결, SHACL 적합, 훅의 대상 저장소 주입.
+
+### Changed
+
+- **`workflow-context-hook.py`**: 커서에 `repo` 가 있으면 그 저장소의 work-memory 에서 주입한다.
+- 노드 모드(`mapped_only`) 주입이 `worklog` 를 포함한다(노드에 매핑된 전이 기록만 걸린다).
+- `--repo` 가 없는 `cursor set` 은 기존 동작을 유지한다.
+
+### Not included
+
+- 다른 저장소의 WL 은 자동 커밋되지 않는다. 각 저장소에서 직접 커밋한다.
+- `.claude/` 아래 훅 사본(`sync-hooks`)은 이 릴리스에서 갱신하지 않는다. 승격 뒤 반영한다.
+
 # 변경 이력
 
 ## v0.16.5 (2026-11-29) — `scaffold-check.sh` 훅 출력을 JSON 으로 (Codex/Claude `invalid post-tool-use JSON output` 수정)
