@@ -1,0 +1,11 @@
+@prefix wf: <https://mso.dev/ontology/workflow#> .
+@prefix rdfs: <http://www.w3.org/2000/01/rdf-schema#> .
+
+<https://mso.dev/ontology/workflow#workflow/sample/main> a wf:Workflow ; rdfs:label "sample main" .
+
+<https://mso.dev/ontology/workflow#node/sample/s-010> a wf:Node, wf:Step, wf:Task ;
+    rdfs:label "step 10" ; wf:inWorkflow <https://mso.dev/ontology/workflow#workflow/sample/main> ;
+    wf:next <https://mso.dev/ontology/workflow#node/sample/s-020> .
+
+<https://mso.dev/ontology/workflow#node/sample/s-020> a wf:Node, wf:Step, wf:Task ;
+    rdfs:label "step 20" ; wf:inWorkflow <https://mso.dev/ontology/workflow#workflow/sample/main> .

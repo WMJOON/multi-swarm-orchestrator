@@ -80,6 +80,7 @@ wm:confidence a owl:ObjectProperty ; rdfs:domain wm:Entry ; rdfs:range wm:Confid
 wm:criterion a owl:DatatypeProperty ; rdfs:domain wm:Entry ; rdfs:range xsd:string .
 wm:eventDate a owl:DatatypeProperty ; rdfs:domain wm:Entry ; rdfs:range xsd:dateTime .
 wm:frequency a owl:DatatypeProperty ; rdfs:domain wm:Entry ; rdfs:range xsd:integer .
+wm:fromNode a owl:ObjectProperty ; rdfs:domain wm:Entry ; rdfs:range rdfs:Resource .
 wm:inModule a owl:ObjectProperty ; rdfs:domain wm:Entry ; rdfs:range wm:Module .
 wm:needsReview a owl:DatatypeProperty ; rdfs:domain wm:Entry ; rdfs:range xsd:boolean .
 wm:option a owl:ObjectProperty ; rdfs:domain wm:Entry ; rdfs:range wm:Option .
@@ -102,4 +103,7 @@ wm:statement a owl:DatatypeProperty ; rdfs:domain wm:Entry ; rdfs:range xsd:stri
 wm:status a owl:ObjectProperty ; rdfs:domain wm:Entry ; rdfs:range wm:IssueStatus .
 wm:structural a owl:DatatypeProperty ; rdfs:domain wm:Entry ; rdfs:range xsd:boolean .
 wm:timeline a owl:DatatypeProperty ; rdfs:domain wm:Entry ; rdfs:range xsd:string .
+wm:transition a owl:DatatypeProperty ; rdfs:domain wm:Entry ; rdfs:range xsd:string .
 wm:version a owl:DatatypeProperty ; rdfs:domain wm:Entry ; rdfs:range xsd:string .
+wm:workflow a owl:ObjectProperty ; rdfs:domain wm:Entry ; rdfs:range rdfs:Resource .
+wm:workflowNode a owl:ObjectProperty ; rdfs:domain wm:Entry ; rdfs:range rdfs:Resource .

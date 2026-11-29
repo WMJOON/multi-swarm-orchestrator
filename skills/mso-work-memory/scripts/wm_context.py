@@ -407,7 +407,9 @@ def selector_from_node_fields(
     return {
         "query": query,
         "tags": sorted(set(tags)),
-        "include_types": list(DEFAULT_INCLUDE_TYPES) if include_types is None else list(include_types),
+        # worklog 는 노드에 매핑된 전이 기록만 주입한다(mapped_only 에서 entry.node 로 걸러진다). 점수 폴백의 질의
+        # 검색에는 들어가지 않도록 질의 경로(selector_from_query)에는 넣지 않는다.
+        "include_types": (list(DEFAULT_INCLUDE_TYPES) + ["worklog"]) if include_types is None else list(include_types),
         "top_k": int(top_k),
         "relation_depth": int(relation_depth),
         "max_entry_chars": int(max_entry_chars),
@@ -581,14 +583,93 @@ def read_cursor(project_dir: Path | None = None) -> dict[str, Any] | None:
     return None
 
 
-def write_cursor(node: str, ttl: str | None = None, project_dir: Path | None = None) -> Path:
+def write_cursor(node: str, ttl: str | None = None, project_dir: Path | None = None, *,
+                 repo: str | None = None, node_iri: str | None = None, workflow_iri: str | None = None) -> Path:
+    """커서를 쓴다. node 는 기존과 같은 local id(훅의 entry.node 매핑과 맞춘다). repo·node_iri·workflow_iri 는
+    전이 기록을 올바른 저장소에 남기기 위해 함께 적는다(v0.17.0)."""
     path = cursor_path(project_dir)
     path.parent.mkdir(parents=True, exist_ok=True)
     payload: dict[str, Any] = {"node": node}
     if ttl:
         payload["ttl"] = str(Path(ttl).resolve())
+    if repo:
+        payload["repo"] = str(Path(repo).resolve())
+    if node_iri:
+        payload["node_iri"] = node_iri
+    if workflow_iri:
+        payload["workflow_iri"] = workflow_iri
+    payload["set_at"] = time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime())
     path.write_text(json.dumps(payload, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
     return path
+
+
+# ── 워크플로 전이 기록 (WL, v0.17.0) ──
+#
+# 커서를 옮길 때 그 노드가 속한 저장소의 worklog/worklog.nt 에 WL 한 건을 N-Triples 로 덧붙인다.
+# 저장소는 cursor set --repo 로 정한다(현재 세션 저장소가 아니다). 노드·워크플로는 ABox 의 IRI 로 적는다.
+# 해석은 mso-workflow-design/scripts/wf_resolve.py 가 한다(MSO 가 정본 리졸버).
+
+WL_FILE_REL = Path("agent-context") / "work-memory" / "worklog" / "worklog.nt"
+
+
+def _wf_resolve():
+    """mso-workflow-design 의 리졸버. 스킬 레이아웃(skills/*)에서만 찾는다 — copy-form 설치에서는 없을 수 있다."""
+    here = Path(__file__).resolve().parent
+    cand = here.parents[1] / "mso-workflow-design" / "scripts"
+    if not (cand / "wf_resolve.py").is_file():
+        raise RuntimeError(f"wf_resolve.py 를 찾을 수 없음: {cand} (mso-workflow-design 스킬이 필요하다)")
+    sys.path.insert(0, str(cand))
+    import wf_resolve  # noqa: WPS433 — 지연 임포트
+    return wf_resolve
+
+
+def resolve_transition_target(repo: Path, node: str) -> tuple[str, str, str]:
+    """(노드 IRI, 워크플로 IRI, 노드 local id)를 돌려준다. 해석 못 하면 ValueError — 아무것도 쓰지 않는다."""
+    wr = _wf_resolve()
+    g = wr.load_graph(repo)
+    if node.startswith(("http://", "https://")):
+        if wr.resolve(g, node) is None:
+            raise ValueError(f"노드 IRI 가 {repo} 의 워크플로에 없다: {node}")
+        iri = node
+    else:
+        found = wr.find_nodes(g, node)
+        if not found:
+            raise ValueError(f"{repo} 의 워크플로에서 노드 id 를 찾을 수 없다: {node}")
+        if len(found) > 1:
+            raise ValueError(f"노드 id 가 모호하다({len(found)}개): {node} → " + ", ".join(found))
+        iri = found[0]
+    wf = wr.workflow_of(g, iri)
+    if wf is None:
+        raise ValueError(f"노드가 워크플로에 속하지 않는다(레일 밖): {iri}")
+    return iri, wf, iri.rstrip("/").rsplit("/", 1)[-1]
+
+
+def record_transition(repo: Path, node_iri: str, workflow_iri: str, from_iri: str | None, local_id: str,
+                      set_at: str) -> str:
+    """WL 한 건을 repo/agent-context/work-memory/worklog/worklog.nt 에 덧붙인다. 기록 id 를 돌려준다."""
+    if wm_store is None:
+        raise RuntimeError("wm_store.py 가 없어 N-Triples 를 쓸 수 없다")
+    wm_root = repo / "agent-context" / "work-memory"
+    if not wm_root.is_dir():
+        raise RuntimeError(f"{repo} 에 agent-context/work-memory 가 없다")
+    entry_id = f"WL-{int(time.time() * 1000):012x}"
+    metadata: dict[str, Any] = {"nodeIri": node_iri, "workflowIri": workflow_iri, "transition": "enter",
+                                "scope": ["workflow"]}
+    if from_iri:
+        metadata["fromNodeIri"] = from_iri
+    entry = {
+        "id": entry_id,
+        "type": "worklog",
+        "description": f"워크플로 노드 진입: {local_id}",
+        "content": f"node={node_iri}\nworkflow={workflow_iri}" + (f"\nfrom={from_iri}" if from_iri else ""),
+        "created_at": set_at,
+        "author": "agent",
+        "node": [local_id],
+        "metadata": metadata,
+    }
+    out = wm_root / "worklog" / "worklog.nt"
+    wm_store.append_entry(out, entry, wm_store.load_spec())
+    return entry_id
 
 
 # ── 출력 ──
@@ -708,11 +789,44 @@ def _split_tags(raw: str) -> tuple[str, ...]:
     return tuple(t.strip() for t in raw.split(",") if t.strip())
 
 
+def _cursor_set(args) -> int:
+    """--repo 가 있으면 엄격하다: 노드가 그 저장소 워크플로에 없으면 종료 코드 1, 아무것도 쓰지 않는다.
+    --repo 가 없으면 기존 동작을 유지한다: 커서만 쓰고, 현재 프로젝트에서 해석될 때만 WL 을 남긴다."""
+    repo = Path(args.repo).resolve() if args.repo else None
+    prev = read_cursor()
+    try:
+        iri, wf, local = resolve_transition_target(repo or project_root(), args.node)
+    except (ValueError, RuntimeError) as exc:
+        if repo is not None:
+            print(f"[ERROR] 전이를 기록할 수 없어 커서를 바꾸지 않았다: {exc}", file=sys.stderr)
+            return 1
+        path = write_cursor(args.node, args.ttl)
+        print(f"✓ cursor: {args.node} (워크플로 해석 실패 — WL 없이 커서만 기록: {exc})  → {path}")
+        return 0
+    same_repo = prev is not None and prev.get("repo") == str(repo) if repo else False
+    from_iri = prev.get("node_iri") if (same_repo and prev) else None
+    now = time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime())
+    target = repo or project_root()
+    if not (target / "agent-context" / "work-memory").is_dir():
+        if repo is not None:
+            print(f"[ERROR] {target} 에 agent-context/work-memory 가 없다 — 커서를 바꾸지 않았다", file=sys.stderr)
+            return 1
+        path = write_cursor(args.node, args.ttl)
+        print(f"✓ cursor: {args.node} → {path}")
+        return 0
+    try:
+        wl_id = record_transition(target.resolve(), iri, wf, from_iri, local, now)
+    except (RuntimeError, OSError) as exc:
+        print(f"[ERROR] WL 기록 실패, 커서를 바꾸지 않았다: {exc}", file=sys.stderr)
+        return 1
+    path = write_cursor(local, args.ttl, repo=str(target), node_iri=iri, workflow_iri=wf)
+    print(f"✓ cursor: {local} → {path}\n✓ worklog: {wl_id} → {target / WL_FILE_REL}")
+    return 0
+
+
 def _cmd_cursor(args) -> int:
     if args.cursor_cmd == "set":
-        path = write_cursor(args.node, args.ttl)
-        print(f"✓ cursor: {args.node}" + (f" (ttl={args.ttl})" if args.ttl else "") + f"  → {path}")
-        return 0
+        return _cursor_set(args)
     if args.cursor_cmd == "show":
         cursor = read_cursor()
         if cursor:
@@ -762,6 +876,7 @@ def main(argv: list[str] | None = None) -> int:
     c_set = cur_sub.add_parser("set", help="현재 수행 중인 node 기록")
     c_set.add_argument("node")
     c_set.add_argument("--ttl", default=None, help="workflow ABox TTL 경로 (선택)")
+    c_set.add_argument("--repo", default=None, help="노드가 속한 저장소 경로 — WL 을 이 저장소 work-memory 에 쓴다(엄격 모드)")
     cur_sub.add_parser("show", help="현재 커서 출력 (없으면 무출력)")
     cur_sub.add_parser("clear", help="커서 제거 — node 이탈 시")
 

@@ -93,7 +93,12 @@ def main() -> None:
     if script is None:
         return
 
-    workmem = os.environ.get("WORKMEM_DIR") or str(project_dir / "agent-context" / "work-memory")
+    # v0.17.0: 커서가 저장소(repo)를 적고 있으면 그 저장소의 work-memory 에서 주입한다 — 전이 기록이 거기에 쓰이기 때문이다.
+    cursor_repo = cursor.get("repo")
+    if cursor_repo:
+        workmem = str(Path(cursor_repo) / "agent-context" / "work-memory")
+    else:
+        workmem = os.environ.get("WORKMEM_DIR") or str(project_dir / "agent-context" / "work-memory")
     if not Path(workmem).exists():
         return
 

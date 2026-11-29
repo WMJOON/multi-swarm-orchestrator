@@ -38,6 +38,8 @@ def _prop_range(defn: dict, spec: dict) -> str:
         return "wm:" + spec["vocabularies"][defn["vocab"]]["class"]
     if defn["range"] in (spec.get("structures") or {}):
         return "wm:" + spec["structures"][defn["range"]]["class"]
+    if defn["range"] == "WorkflowNode":
+        return "rdfs:Resource"  # ABox 의 노드·워크플로 IRI 는 wm 클래스가 아니다(sh:nodeKind sh:IRI 로 검사)
     return "wm:" + {"Agent": "Agent", "Module": "Module", "Entry": "Entry"}[defn["range"]]
 
 
@@ -148,6 +150,8 @@ def gen_shapes(spec: dict) -> str:
             prop = d["property"] if wm_metadata.is_external(d["property"]) else f"wm:{d['property']}"
             if d["kind"] == "datatype":
                 constraint = f"sh:datatype {rng}"
+            elif d.get("range") == "WorkflowNode":
+                constraint = "sh:nodeKind sh:IRI"
             else:
                 constraint = f"sh:class {rng}"
             max_count = "" if d.get("multiple") else " ; sh:maxCount 1"
