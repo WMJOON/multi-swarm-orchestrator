@@ -1,3 +1,10 @@
+## v0.17.1 (2026-11-29) — 복사본(copy-form) 설치에서도 `cursor set --repo` 동작
+
+### Fixed
+
+- `wm_context.py cursor set --repo` 가 `.claude/scripts` 같은 복사본 설치에서 `wf_resolve.py` 를 찾지 못해 실패했다. 이제 찾는 순서는 (1) 스크립트 옆 `wf_resolve.py`(복사본), (2) 스킬 레이아웃의 `mso-workflow-design/scripts`, (3) `~/.claude/skills/mso-workflow-design/scripts` 다. 모두 없으면 아무것도 쓰지 않고 실패한다.
+- 시험 1건 추가: 복사본 디렉터리(`wm_context`·`wm_store`·`metadata-spec`·`wf_resolve`)에서 `cursor set --repo` 가 대상 저장소에 WL 을 쓴다.
+
 ## v0.17.0 (2026-11-29) — 워크플로 노드 전이를 해당 저장소의 worklog(N-Triples)에 기록
 
 ### Added

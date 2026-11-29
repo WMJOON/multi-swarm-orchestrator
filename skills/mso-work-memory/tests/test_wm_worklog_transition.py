@@ -113,3 +113,22 @@ def test_context_hook_reads_the_cursor_repo_work_memory(tmp_path, wf_fixture_ok)
 def _pred(local: str):
     from rdflib import URIRef
     return URIRef(f"https://mso.dev/ontology/work-memory#{local}")
+
+
+def test_copy_form_scripts_dir_resolves_wf_resolve_alongside(tmp_path, wf_fixture_ok):
+    """copy-form(.claude/scripts): wm_context·wm_store·metadata-spec·wf_resolve 가 한 디렉터리에 있으면 cursor set --repo 가 된다."""
+    import shutil
+    copy = tmp_path / "project" / ".claude" / "scripts"
+    copy.mkdir(parents=True)
+    for name in ("wm_context.py", "wm_store.py", "wf_resolve.py"):
+        src = SKILL / "scripts" / name if name != "wf_resolve.py" else SKILL.parent / "mso-workflow-design" / "scripts" / name
+        shutil.copy(src, copy / name)
+    shutil.copy(SKILL / "references" / "metadata-spec.json", copy / "metadata-spec.json")
+    session = tmp_path / "session"; session.mkdir()
+    target = _make_repo(tmp_path / "target")
+    env = {**os.environ, "PROJECT_DIR": str(session), "CLAUDE_PROJECT_DIR": str(session)}
+    env.pop("WORKMEM_DIR", None)
+    r = subprocess.run([sys.executable, str(copy / "wm_context.py"), "cursor", "set", "s-010", "--repo", str(target)],
+                       capture_output=True, text=True, env=env)
+    assert r.returncode == 0, r.stderr
+    assert _nt(target).is_file()
