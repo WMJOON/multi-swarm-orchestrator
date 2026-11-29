@@ -613,14 +613,21 @@ WL_FILE_REL = Path("agent-context") / "work-memory" / "worklog" / "worklog.nt"
 
 
 def _wf_resolve():
-    """mso-workflow-design 의 리졸버. 스킬 레이아웃(skills/*)에서만 찾는다 — copy-form 설치에서는 없을 수 있다."""
+    """mso-workflow-design 의 리졸버를 찾는다. 찾는 순서:
+      1. 이 스크립트 옆 wf_resolve.py  — copy-form 설치(.claude/scripts 등)에 함께 복사된 사본
+      2. 스킬 레이아웃의 형제 디렉터리 skills/mso-workflow-design/scripts
+      3. 전역 스킬 링크 ~/.claude/skills/mso-workflow-design/scripts
+    모두 없으면 RuntimeError (아무것도 쓰지 않는다)."""
     here = Path(__file__).resolve().parent
-    cand = here.parents[1] / "mso-workflow-design" / "scripts"
-    if not (cand / "wf_resolve.py").is_file():
-        raise RuntimeError(f"wf_resolve.py 를 찾을 수 없음: {cand} (mso-workflow-design 스킬이 필요하다)")
-    sys.path.insert(0, str(cand))
-    import wf_resolve  # noqa: WPS433 — 지연 임포트
-    return wf_resolve
+    candidates = [here, here.parents[1] / "mso-workflow-design" / "scripts",
+                  Path.home() / ".claude" / "skills" / "mso-workflow-design" / "scripts"]
+    for cand in candidates:
+        if (cand / "wf_resolve.py").is_file():
+            if str(cand) not in sys.path:
+                sys.path.insert(0, str(cand))
+            import wf_resolve  # noqa: WPS433 — 지연 임포트
+            return wf_resolve
+    raise RuntimeError("wf_resolve.py 를 찾을 수 없음 (mso-workflow-design 사본 또는 스킬이 필요하다)")
 
 
 def resolve_transition_target(repo: Path, node: str) -> tuple[str, str, str]:
