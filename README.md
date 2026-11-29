@@ -1,4 +1,4 @@
-# Multi-Swarm Orchestrator (MSO) v0.16
+# Multi-Swarm Orchestrator (MSO) v0.17
 
 MSO는 **Repository Execution System**이다.
 
@@ -13,28 +13,24 @@ Claude Code, Codex 같은 provider runtime을 대체하지 않는다. 그 위에
 
 > README에는 **현재 마이너 버전의 운영 의미**만 남긴다. 패치와 이전 버전의 상세 변경은 changelog로 이동한다.
 
-### v0.16 (2026-11-18) — work-memory 를 점진적으로 주입하고 TTL 정본으로 옮긴다
+### v0.17 (2026-11-29) — 워크플로 노드 전이를 그 노드가 속한 저장소의 worklog 에 기록한다
 
-**1. 기록이 `description`(펼칠지 판단하는 문구, 최대 200자)과 `content`(본문)로 나뉘고, 훅은 요약 목록만 넣는다.**
-에이전트 스킬처럼 `id` 가 이름이고 `description` 만 항상 보인다. 워크플로우 커서의 노드에 **매핑된**(`node`) 기록의 `id [type] description` 만 주입하고(없으면 침묵), 본문은 `wm_context.py show <id>` 로 펼친다. 총량 예산·세션 내 중복 방지가 걸린다. 노드와 무관한 교훈(scope 가 `repository`/`global` 인 accepted principle)은 SessionStart 훅(`standing-context-hook.py`)이 세션 시작·압축·재개 때 한 번 주입한다. 옛 `title`/`text` 는 읽기 폴백으로 계속 인정한다.
+**1. 노드를 옮기면 기록이 그 저장소에 남는다.**
+`wm_context.py cursor set <노드> --repo <저장소>` 는 노드가 속한 저장소의 `agent-context/work-memory/worklog/worklog.nt` 에 WL 한 건을 덧붙인다. 현재 세션 저장소가 아니다. 노드·워크플로·직전 노드는 ABox IRI 객체로 적고(`sh:nodeKind sh:IRI`), 노드 local id 는 기존 `node` 매핑에도 남는다. 노드가 해석되지 않거나 저장소에 work-memory 가 없으면 아무것도 쓰지 않고 종료 코드 1로 끝난다. `--repo` 를 생략하면 예전처럼 커서만 쓴다.
 
-**2. 큐레이션 기록의 정본이 N-Triples(`<type>.nt`)가 된다.**
-한 줄에 triple 하나(= TTL)라 정본과 투영이 어긋나지 않고, 훅은 stdlib 로 읽는다. 쓰기·편집은 `wm_node.py`(`new`, `relate`, `map-node`, `edit`)로만 한다 — 확정된 기록의 `description`/`content`(이력)는 `edit --allow-rewrite` 없이는 고칠 수 없다. `auditlog`/`worklog` 런타임 로그는 JSONL 을 유지한다. 기록 ↔ triple 변환 규칙은 `wm_store.py` 한 곳이며 손실 없이 왕복한다(명세로 표현할 수 없는 값은 원문 보존).
+**2. 주입도 커서가 가리키는 저장소에서 한다.**
+커서에 `repo` 가 있으면 `workflow-context-hook.py` 는 그 저장소의 work-memory 에서 노드에 매핑된 기록을 주입한다(전이 기록 포함).
 
-**3. SPARQL 로 바로 질의한다 — `wm_query.py`.**
-`.nt` 를 변환 없이 RDF 저장소에 적재한다(pyoxigraph 우선, 없으면 rdflib 폴백, 결과 동일). `memory-active`(폐기되지 않은 기록), `memory-for-node`, `memory-valid-at-version`(버전 V 시점에 유효한 기록) 같은 번들 질의가 있다. 폐기 여부(`active`/`superseded`/`invalidated`/`deprecated`/`suspended`)는 저장하지 않고 relations 에서 도출한다.
+**3. 복사본 설치는 파일 다섯 개를 맞춘다.**
+프로젝트 훅 사본(`.claude/scripts`, `.codex/scripts`)은 `workflow-context-hook.py`, `wm_context.py`, `wm_store.py`, `metadata-spec.json`, `wf_resolve.py` 가 함께 있어야 `cursor set --repo` 가 동작한다(v0.17.1).
 
-**4. 타입별 metadata 가 명세(`references/metadata-spec.yaml`)로 정해지고 새 기록부터 강제된다.**
-모든 기록에 **`scope`(필수, 최소 1개)** — 이 기록이 적용되는 대상의 층(`repository`·`workflow`·`task`·`artifact`·`directory`·`memory`·`global`)을 고른다. 개체·통제 어휘는 ObjectProperty, 서술·숫자·날짜는 DatatypeProperty 이고 표기는 Class=UpperCamelCase·property=lowerCamelCase 다. `component`(구성요소 이름)와 `module`(스캐폴드 index 의 module id)이 분리되고, 주체는 `User`/`SoftwareAgent`/`BackgroundAgent`(소속 `onBehalfOf`)로 구분된다(`auditlog` 훅은 `auditlog-hook` 백그라운드 에이전트로 기록). alternatives-record 의 `options` 는 Option 노드가 된다. 인스턴스 id 는 밀리초 hex 다(`UD-019a3c5e4f21` — 발생 시각을 담고 동기화 전 번호 충돌이 없다).
-
-**업그레이드 (순서가 중요하다)**: ① 글로벌 스킬을 v0.16 으로 올린 직후, **새 기록을 쓰기 전에** 모든 프로젝트에서 `init.py --hook` 으로 훅 사본을 갱신한다(구버전 사본은 `.nt` 를 읽지 못한다). ② iCloud 충돌 복제본(`* 2.*`)을 정리한다. ③ `wm_migrate_store.py`(기본 dry-run, 쓰기 전 왕복 검증, 원본은 `.migration-archive/`)로 기록을 이행한다. 기존 지침의 `wm_node.py new` 호출에는 `--scope` 와 타입별 필수 metadata 를 추가한다. 상세는 [changelog](docs/changelog.md).
-
-패치 릴리스(v0.16.x)의 변경은 README에 싣지 않고 [docs/changelog.md](docs/changelog.md)에만 기록한다.
+**범위 밖**: 다른 저장소의 WL 은 자동 커밋되지 않는다. 각 저장소에서 직접 커밋한다. 패치 변경(v0.17.x)은 [changelog](docs/changelog.md)에 있다.
 
 ### 이전 마이너 버전
 
 | 버전 | 날짜 | 한 줄 요약 |
 |---|---|---|
+| v0.16 | 2026-11-18 | work-memory 를 점진적으로 주입하고 TTL 정본으로 옮긴다(N-Triples 정본, SPARQL 질의, 타입별 metadata 명세) |
 | v0.15 | 2026-11-05 | 정본 index 를 TTL 하나로, 디렉터리를 별도 객체로 |
 | v0.14 | 2026-10-07 | TTL 컴파일 제거, optimizer 를 분석 도구로, 관측은 brief 중심 |
 | v0.13 | 2026-10-05 | 여러 저장소를 횡단하는 work-memory 기록·커밋, TTL artifact 층, PROV-O 정렬 주석 |
@@ -154,7 +150,7 @@ MSO는 다음 스킬을 중심으로 동작한다. 스킬별 버전은 각 `SKIL
 | `mso-repository-setup` | 새 repository에 `agent-context/` 구조와 hook을 부트스트랩한다. |
 | `mso-scaffold-design` | repository index와 artifact registry를 관리한다. |
 | `mso-workflow-design` | TTL workflow/artifact/eval node-edge shape와 migration tooling을 관리한다. |
-| `mso-work-memory` | 작업 기억(큐레이션 기록은 N-Triples 정본), 타입별 metadata 명세·검증, SPARQL 질의(`wm_query.py`), 점진적·상시 주입 훅을 관리한다. 연관 저장소(`--repo`) 기록·커밋을 지원한다. |
+| `mso-work-memory` | 작업 기억(큐레이션 기록은 N-Triples 정본), 타입별 metadata 명세·검증, SPARQL 질의(`wm_query.py`), 점진적·상시 주입 훅을 관리한다. 워크플로 노드 전이를 해당 저장소 worklog 에 기록(`cursor set --repo`)하고, 연관 저장소 기록·커밋을 지원한다. |
 | `mso-work-memory-link` | 연관 저장소 work-memory 등록·점검(status/add/autocommit/sync-hooks/verify). |
 | `mso-graph-observability` | workflow TTL에서 **brief**(에이전트용 한 장 요약)와 **사람 보고서**를 만들고, artifact stream·runtime 리포트와 선택적 시각화를 제공한다. |
 | `mso-workflow-observation` | (후속 릴리스에서 제거 예정) workflow 시각화 alias. `mso-graph-observability`의 workflow scope를 호출해 `execution-rail.md`, `artifact-stream-graph.md`, `repository-graph.md`를 생성한다. |
@@ -290,6 +286,9 @@ python3 skills/mso-work-memory/scripts/wm_node.py edit UD-... --scope workflow -
 # SPARQL 질의 (pyoxigraph 우선, 없으면 rdflib)
 python3 skills/mso-work-memory/scripts/wm_query.py run memory-active
 python3 skills/mso-work-memory/scripts/wm_query.py run memory-for-node --param node=discovery-s-001
+
+# 워크플로 노드 전이 기록 (v0.17): 노드가 속한 저장소의 worklog 에 남는다. 해석 실패 시 아무것도 쓰지 않는다.
+python3 skills/mso-work-memory/scripts/wm_context.py cursor set ca-s-010 --repo /path/to/repository
 ```
 
 ### Link Related Repositories (v0.13.0)
