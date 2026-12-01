@@ -2,7 +2,7 @@
 
 dict 모양(index.yaml 과 동일):
   project: {id, name, description, owner, updated, version, root_offset, status, remote, source_policy}
-  modules: [{id, path, role?, description?, status?, data_type?, artifact_type?, subdirs?: [{path, description?}]}]
+  modules: [{id, path, role?, description?, status?, data_type?, artifact_type?, subdirs?: [{path, description?, status?}]}]
   root_files: [..], exclusions: [..]
 
 사용:
@@ -71,8 +71,9 @@ def load_index(path: str | Path) -> dict:
         for s in by_kind.get("subdir", []):
             if val(s, "moduleId") == entry["id"]:
                 sub = {"path": val(s, "subdirPath")}
-                if val(s, "description"):
-                    sub["description"] = val(s, "description")
+                for key in ("description", "status"):
+                    if val(s, key):
+                        sub[key] = val(s, key)
                 subs.append(sub)
         if subs:
             entry["subdirs"] = sorted(subs, key=lambda x: x["path"])

@@ -172,7 +172,8 @@ if [ "$HOOK_EVENT" = "SessionStart" ] && [ "${MSO_WM_LINKED:-1}" != "0" ]; then
       _r=$(git -C "$_w" rev-parse --show-toplevel 2>/dev/null) || continue
       [ "$_r" = "$ROOT" ] && continue
       # 그 저장소 work-memory 의 최신 기록 파일보다 나중에 바뀐 (git 밖) 파일이 있으면 기록 누락 가능성.
-      _newest=$(ls -t "$_w"/track-record/*.jsonl "$_w"/insight-record/*.jsonl 2>/dev/null | head -1)
+      # v0.16: 정본은 .nt (이행 전 .jsonl 도 함께 본다)
+      _newest=$(ls -t "$_w"/track-record/*.nt "$_w"/track-record/*.jsonl "$_w"/insight-record/*.nt "$_w"/insight-record/*.jsonl 2>/dev/null | head -1)
       [ -n "$_newest" ] || continue
       _recent=$(find "$_r" \( -name .git -o -path "$_w" \) -prune -o -type f -newer "$_newest" -print -quit 2>/dev/null)
       [ -n "$_recent" ] && _linked="$_linked $_n"
