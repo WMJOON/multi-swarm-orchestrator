@@ -513,6 +513,7 @@ def cmd_inventory(yaml_path: str, root: str | None = None):
         print()
 
     missing: list[str] = []   # 선언됐는데 FS에 없음
+    archived: list[str] = []  # status deprecated — 존재 검사 제외, 경로만 표시
     extra: list[str] = []     # FS에 있는데 선언 안 됨
 
     def _nfc(p: Path) -> str:
@@ -532,6 +533,10 @@ def cmd_inventory(yaml_path: str, root: str | None = None):
         parent = str(mod_fs.parent.resolve())
         declared_module_roots_per_parent.setdefault(parent, set()).add(_nfc(mod_fs))
 
+        if _is_archived(m):
+            archived.append(f"module: {_rel(mod_fs, fs_root)}/")
+            continue
+
         if not mod_fs.exists():
             try:
                 rel = mod_fs.relative_to(fs_root)
@@ -544,6 +549,9 @@ def cmd_inventory(yaml_path: str, root: str | None = None):
             sp = sd.get("path", "")
             sub_full = (mod_fs / sp).resolve()
             declared.add(_nfc(sub_full))
+            if _is_archived(sd):
+                archived.append(f"subdir: {_rel(sub_full, fs_root)}")
+                continue
             if not sub_full.exists():
                 try:
                     rel = sub_full.relative_to(fs_root)
@@ -580,6 +588,7 @@ def cmd_inventory(yaml_path: str, root: str | None = None):
 
     if not missing and not extra:
         print("  ✓ 선언과 실제 트리가 일치합니다.")
+        _print_archived(archived)
         return
 
     if missing:
@@ -590,6 +599,27 @@ def cmd_inventory(yaml_path: str, root: str | None = None):
         print("\n[EXTRA] 파일시스템에 있으나 선언 안됨:")
         for e in extra:
             print(f"  △ {e}")
+    _print_archived(archived)
+
+
+def _is_archived(entry: dict) -> bool:
+    """wf:status "deprecated" 인 모듈·하위 디렉터리는 보관 항목으로 본다."""
+    return str(entry.get("status") or "").strip().lower() == "deprecated"
+
+
+def _rel(p: Path, base: Path) -> str:
+    try:
+        return str(p.relative_to(base))
+    except ValueError:
+        return str(p)
+
+
+def _print_archived(archived: list[str]):
+    if not archived:
+        return
+    print(f"\n[ARCHIVED] status deprecated — 존재 검사 제외 ({len(archived)}개):")
+    for a in archived:
+        print(f"  · {a}")
 
 
 # ─── tree (계층 구조 출력) ────────────────────────────────────────────────────
