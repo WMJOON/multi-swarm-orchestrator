@@ -31,6 +31,33 @@ import wm_store  # noqa: E402  (기록 ↔ triple 변환 규칙의 단일 정의
 
 _SEMVER_RE = re.compile(r"^v?(\d+)\.(\d+)\.(\d+)")
 
+def _escape_long_literal_close(text: str) -> str:
+    """rdflib 의 Turtle 직렬화는 내용이 큰따옴표로 끝나는 삼중 따옴표 문자열을 따옴표 4개 연속으로 닫는다.
+    rdflib 파서는 읽지만 규격 위반이라 PyOxigraph 같은 엄격한 파서가 실패한다. 줄 끝 따옴표 연속에서 마지막 3개가
+    닫는 따옴표이고 앞의 것은 내용이므로, 이스케이프되지 않은 내용 따옴표를 역슬래시 따옴표로 바꾼다."""
+    out = []
+    for line in text.split("\n"):
+        m = re.search(r'("{4,})(\s*[;.,\]]*)\s*$', line)
+        if not m:
+            out.append(line)
+            continue
+        run, tail = m.group(1), m.group(2)
+        before = line[: m.start(1)]
+        backslashes = len(before) - len(before.rstrip("\\"))
+        content = len(run) - 3
+        fixed = []
+        for i in range(content):
+            already = i == 0 and backslashes % 2 == 1
+            fixed.append('"' if already else '\\"')
+        out.append(before + "".join(fixed) + '"""' + tail)
+    return "\n".join(out)
+
+
+def serialize_turtle(graph: Graph) -> str:
+    """규격에 맞는 Turtle 문자열. (rdflib 직렬화 결과의 긴 문자열 닫힘 따옴표를 바로잡는다.)"""
+    return _escape_long_literal_close(graph.serialize(format="turtle"))
+
+
 
 def version_key(version: Any) -> int | None:
     """semver 문자열을 major*1000000+minor*1000+patch 정수로. 형식이 다르면 None.
@@ -315,7 +342,7 @@ def command_project(args: argparse.Namespace) -> int:
         return 1
     for issue in issues:
         print(f"[WARN] {issue}", file=sys.stderr)
-    ttl_text = graph.serialize(format="turtle")
+    ttl_text = serialize_turtle(graph)
     if args.output:
         out = Path(args.output).resolve()
     else:
@@ -337,7 +364,7 @@ def command_validate(args: argparse.Namespace) -> int:
     if args.ttl_out:
         out = Path(args.ttl_out).resolve()
         out.parent.mkdir(parents=True, exist_ok=True)
-        out.write_text(graph.serialize(format="turtle"), encoding="utf-8")
+        out.write_text(serialize_turtle(graph), encoding="utf-8")
         print(f"WRITE {out}")
     print(results_text)
     return 0 if conforms else 1

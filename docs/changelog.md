@@ -1,3 +1,10 @@
+## v0.17.2 (2026-12-01) — Turtle 긴 문자열 닫힘 따옴표 규격화, 연관 저장소 점검의 .nt 인식
+
+### Fixed
+
+- `wm_to_ttl.py` 가 rdflib 직렬화 결과를 그대로 쓰면, 내용이 큰따옴표로 끝나는 삼중 따옴표 문자열이 따옴표 4개 이상으로 닫혀 PyOxigraph 같은 엄격한 파서가 읽지 못했다. `serialize_turtle()` 이 내용 쪽 따옴표를 `\"` 로 이스케이프한다. 시험 `test_wm_to_ttl_turtle_quotes.py` 추가.
+- `hooks/work-memory-check.sh` 의 연관 저장소 점검이 track-record·insight-record 의 `*.jsonl` 만 보고 최신 기록 시각을 계산했다. v0.16 정본인 `*.nt` 와 이행 전 `*.jsonl` 을 함께 본다.
+
 ## v0.17.1 (2026-11-29) — 복사본(copy-form) 설치에서도 `cursor set --repo` 동작
 
 ### Fixed
