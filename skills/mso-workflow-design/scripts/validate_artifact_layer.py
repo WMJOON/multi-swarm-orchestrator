@@ -5,7 +5,7 @@
 (namingConvention, fileFormat, directoryTemplate) + 변수(hasParam) + 메타데이터 스키마(hasMetadata) + 유효 구간
 (validFrom 포함, validUntil 제외)이다. 템플릿 변수는 [name] 이고 정규식으로 컴파일되어 파일 규약 검사에 쓰인다.
 
-데이터 그래프 = artifact registry(artifacts.abox.ttl) + workflow ABox(*.abox.ttl, drafts/ 제외).
+데이터 그래프 = artifact registry(agent-context/index/*.abox.ttl 전체의 합집합, --registry 로 다중 지정 가능) + workflow ABox(*.abox.ttl, drafts/ 제외).
 형상 = references/shapes/workflow-artifact-layer-shapes.ttl, 어휘 = references/tbox/workflow-artifact-layer-tbox.ttl.
 SHACL 이 못 보는 것은 파이썬이 보조한다:
   (1) 디렉토리 층(index.yaml) 교차 점검,
@@ -13,7 +13,7 @@ SHACL 이 못 보는 것은 파이썬이 보조한다:
   (3) --scan: 파일이 규약에 맞는지(항목 날짜로 유효 규약을 골라 검사), 필수 메타데이터 누락(적용 규약 기준과 현행 규약 대비 갭).
 
 사용법:
-  validate_artifact_layer.py [--root R] [--registry P] [--workflow-dir D] [--index P] [--scan] [--json P] [--strict] [--no-history-check]
+  validate_artifact_layer.py [--root R] [--registry P ...] [--workflow-dir D] [--index P] [--scan] [--json P] [--strict] [--no-history-check]
 종료 코드: Violation 또는 교차 층 오류가 있으면 1 (--strict 는 Warning 도)
 필요: rdflib, pyshacl, PyYAML
 """
@@ -27,6 +27,9 @@ import sys
 from pathlib import Path
 
 import yaml
+
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+from artifact_registry import INDEX_REL, expand_registry_args  # noqa: E402
 
 REFS = Path(__file__).resolve().parent.parent / "references"
 SH = "http://www.w3.org/ns/shacl#"
@@ -225,25 +228,37 @@ def print_scan(res: dict) -> None:
         print(f"  (디렉토리가 변수로 시작해 건너뜀: {', '.join(res['skipped'])})")
 
 
-def history_violations(root: Path, reg: Path, data, WF) -> list[str] | None:
-    """git HEAD 의 registry 와 비교해, 이미 커밋된 규약의 세 요소가 바뀌었거나 삭제됐으면 보고한다. git 이력이 없으면 None."""
+def history_violations(root: Path, regs: list[Path], data, WF) -> list[str] | None:
+    """git HEAD 의 registry 와 비교해, 이미 커밋된 규약의 세 요소가 바뀌었거나 삭제됐으면 보고한다. git 이력이 없으면 None.
+
+    기준선 = HEAD 의 각 registry 파일 + 그 index 디렉터리의 *.abox.ttl 전체의 합집합(규약이 파일 사이를 옮겨도 같은 규약이면 위반 아님).
+    """
     from rdflib import Graph
     try:
         top = subprocess.run(["git", "-C", str(root), "rev-parse", "--show-toplevel"], capture_output=True, text=True, check=True).stdout.strip()
     except (subprocess.CalledProcessError, FileNotFoundError):
         return None
-    old_ttl = None
-    # 이름 변경 전후 모두 기준선을 찾는다: 현재 파일 → 옛 이름 순(같은 디렉터리 기준 상대 경로)
-    for cand in (reg, reg.with_name("artifacts.abox.ttl"), reg.with_name("index.abox.ttl")):
+    toprs = Path(top).resolve()
+    rels: list[str] = []
+    dirs = {r.resolve().parent for r in regs} or {(root / "agent-context/index").resolve()}
+    for r in regs:  # 현재 registry 파일의 HEAD 판
+        rels.append(os.path.relpath(r.resolve(), toprs))
+    for d in dirs:  # 같은 디렉터리의 HEAD 파일 전부(이름 변경·분할 전후 기준선)
         try:
-            rel = os.path.relpath(cand.resolve(), Path(top).resolve())
+            lst = subprocess.run(["git", "-C", top, "ls-tree", "--name-only", "HEAD", os.path.relpath(d, toprs) + "/"],
+                                 capture_output=True, text=True, check=True).stdout.split("\n")
+        except (subprocess.CalledProcessError, FileNotFoundError, ValueError):
+            continue
+        rels += [x for x in lst if x.endswith(".abox.ttl")]
+    old = Graph(); found = False
+    for rel in dict.fromkeys(rels):
+        try:
             old_ttl = subprocess.run(["git", "-C", top, "show", f"HEAD:{rel}"], capture_output=True, text=True, check=True).stdout
-            break
         except (subprocess.CalledProcessError, FileNotFoundError):
             continue
-    if old_ttl is None:
+        old.parse(data=old_ttl, format="turtle"); found = True
+    if not found:
         return None
-    old = Graph(); old.parse(data=old_ttl, format="turtle")
     out = []
     for c in sorted(old.objects(None, WF.hasConvention), key=str):
         name = short(c)
@@ -251,7 +266,7 @@ def history_violations(root: Path, reg: Path, data, WF) -> list[str] | None:
             out.append(f"{name}: 이미 커밋된 규약이 삭제됨(삭제 대신 validUntil + supersededBy)")
             continue
         for prop, label in ((WF.directoryTemplate, "directoryTemplate"), (WF.namingConvention, "namingConvention"), (WF.fileFormat, "fileFormat")):
-            if old.value(c, prop) != data.value(c, prop):
+            if set(old.objects(c, prop)) != set(data.objects(c, prop)):
                 out.append(f"{name}: 이미 커밋된 규약의 {label} 이 바뀜 '{old.value(c, prop)}' → '{data.value(c, prop)}' (새 규약 + supersededBy 로 바꿀 것)")
     return out
 
@@ -259,7 +274,8 @@ def history_violations(root: Path, reg: Path, data, WF) -> list[str] | None:
 def main(argv=None) -> int:
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument("--root", default=".")
-    ap.add_argument("--registry", default="agent-context/index/index.abox.ttl")  # 전환기: 없으면 artifacts.abox.ttl 폴백(deprecation)
+    ap.add_argument("--registry", action="append", default=None,
+                    help="registry 파일/디렉터리(여러 번 지정 가능). 생략하면 agent-context/index/*.abox.ttl 전체를 합집합으로 읽는다")
     ap.add_argument("--workflow-dir", default="agent-context/workflow")
     ap.add_argument("--index", default="agent-context/index/index.abox.ttl", help="정본 TTL(없으면 index.yaml 로 대체)")
     ap.add_argument("--scan", action="store_true")
@@ -275,16 +291,13 @@ def main(argv=None) -> int:
         print(f"필요한 패키지가 없습니다: {e} (rdflib, pyshacl)"); return 2
     WF = Namespace("https://mso.dev/ontology/workflow#")
     root = Path(a.root).resolve()
-    reg = root / a.registry
-    if not reg.is_file() and a.registry == "agent-context/index/index.abox.ttl":
-        legacy = root / "agent-context/index/artifacts.abox.ttl"
-        if legacy.is_file():
-            print("DEPRECATED: artifacts.abox.ttl 은 index.abox.ttl 로 바뀌었다(전환기 폴백으로 읽음).")
-            reg = legacy
-    if not reg.is_file():
-        print(f"artifact registry 가 없습니다: {reg}"); return 2
+    regs = expand_registry_args(root, a.registry)
+    if not regs:
+        print(f"artifact registry 가 없습니다: {root / (a.registry[0] if a.registry else INDEX_REL)}"); return 2
 
-    data = Graph(); data.parse(reg, format="turtle")
+    data = Graph()
+    for rf in regs:
+        data.parse(rf, format="turtle")
     wdir = root / a.workflow_dir
     wf_files = sorted(wdir.glob("*.abox.ttl")) if wdir.is_dir() else []
     for f in wf_files:
@@ -308,7 +321,7 @@ def main(argv=None) -> int:
         items.append((sev, str(results.value(r, URIRef(SH + "focusNode"))), str(results.value(r, URIRef(SH + "resultMessage")))))
     concepts = sorted(data.subjects(RDF.type, WF.RegisteredArtifact), key=str)
     convs = conventions(data, WF)
-    print(f"registry: {reg}\nworkflow ABox {len(wf_files)}개, 개념 {len(concepts)}개, 규약 버전 {len(convs)}개\n")
+    print(f"registry: {', '.join(str(r) for r in regs)}\nworkflow ABox {len(wf_files)}개, 개념 {len(concepts)}개, 규약 버전 {len(convs)}개\n")
 
     cross = []
     ipath = root / a.index
@@ -327,7 +340,7 @@ def main(argv=None) -> int:
         if pre and not (root / pre).is_dir():
             items.append(("Warning", str(c["conv_iri"]), f"디렉토리가 존재하지 않습니다: {pre}"))
     if not a.no_history_check:
-        hv = history_violations(root, reg, data, WF)
+        hv = history_violations(root, regs, data, WF)
         for h in hv or []:
             cross.append(h)
 

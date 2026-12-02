@@ -183,3 +183,26 @@ o:evolve a wf:Edge, wf:Rail ; wf:railType "evolves_to" ; wf:from o:run ; wf:to a
     res = validate_abox.validate_abox([wf])
     report = res["v07"]["shacl_report"]
     assert "evolves_to/tests_to Rail의 to는 Workflow 또는 Artifact여야 함" not in report, report
+
+
+def test_registry_split_across_index_files_is_unioned(tmp_path):
+    """registry 가 index 디렉터리의 여러 *.abox.ttl 로 쪼개져 있어도 합집합으로 읽는다(디렉터리·단일 파일 target 모두)."""
+    pytest.importorskip("pyshacl")
+    wf, registry = _project(tmp_path, with_registry=False)
+    index = tmp_path / "agent-context" / "index"
+    index.mkdir(parents=True)
+    head = "@prefix wf: <https://mso.dev/ontology/workflow#> .\n@prefix art: <https://example.org/art#> .\n"
+    (index / "a.abox.ttl").write_text(head + "art:src a wf:RegisteredArtifact ; wf:hasArtifactType wf:KnowledgeStore ; wf:hasConvention art:src_c .\nart:src_c a wf:ArtifactConvention .\n", encoding="utf-8")
+    (index / "b.abox.ttl").write_text(head + "art:out a wf:RegisteredArtifact ; wf:hasArtifactType wf:KnowledgeStore ; wf:hasConvention art:out_c .\nart:out_c a wf:ArtifactConvention .\n", encoding="utf-8")
+    for target in (wf, wf / "x.abox.ttl"):  # 단일 파일 target 도 루트의 registry 를 찾는다
+        res = validate_abox.validate_abox([target])
+        assert res["ok"], res["v07"]["shacl_report"]
+        assert res["artifact_registry_files"] == [str(index / "a.abox.ttl"), str(index / "b.abox.ttl")]
+
+
+def test_single_file_target_discovers_registry(tmp_path):
+    pytest.importorskip("pyshacl")
+    wf, registry = _project(tmp_path, with_registry=True)
+    res = validate_abox.validate_abox([wf / "x.abox.ttl"])
+    assert res["ok"], res["v07"]["shacl_report"]
+    assert res["artifact_registry_files"] == [str(registry)]

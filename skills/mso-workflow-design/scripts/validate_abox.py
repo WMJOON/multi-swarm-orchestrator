@@ -50,6 +50,7 @@ from wf_to_ttl import (  # noqa: E402
     run_shacl,
 )
 from wf_v07 import execution_subject, is_v07_graph  # noqa: E402
+from artifact_registry import find_index_dir, index_dir_files  # noqa: E402
 
 SHAPES_V07 = Path(__file__).resolve().parent.parent / "references" / "shapes" / "workflow-shapes-v07.ttl"
 
@@ -81,20 +82,24 @@ def is_artifact_registry(g: Graph) -> bool:
 
 
 def find_artifact_registries(targets: list[Path]) -> list[Path]:
-    """디렉토리 target 의 `agent-context/index/artifacts.abox.ttl` 을 자동으로 찾는다(v0.13.0 artifact 층).
+    """target(디렉토리 또는 파일)에서 위로 올라가 `index/*.abox.ttl`(`agent-context/index/*.abox.ttl`)을 합집합 registry 로 찾는다.
 
-    workflow Stream 이 가리키는 artifact 는 이 registry 에 선언돼 있다. 훅은 workflow 디렉토리만 넘기므로
-    registry 를 같이 읽지 않으면 선언된 artifact 도 'Artifact 가 아님' 으로 보고된다.
+    workflow Stream 이 가리키는 artifact 는 이 registry 에 선언돼 있다. 훅은 workflow 디렉토리나 단일 파일만 넘기므로
+    registry 를 같이 읽지 않으면 선언된 artifact 도 'Artifact 가 아님' 으로 보고된다. registry 는 파일 하나가 아니라
+    index 디렉터리의 *.abox.ttl 전체(registry 어휘를 가진 파일)다.
     """
     found: list[Path] = []
     for target in targets:
-        if not target.is_dir():
+        index_dir = find_index_dir(target)
+        if index_dir is None:
             continue
-        for base in (target, *target.parents[:3]):
-            candidate = base / "index" / "artifacts.abox.ttl"
-            if candidate.is_file() and candidate not in found:
+        for candidate in index_dir_files(index_dir):
+            if candidate in found:
+                continue
+            g = Graph()
+            g.parse(str(candidate), format="turtle")
+            if is_artifact_registry(g):
                 found.append(candidate)
-                break
     return found
 
 

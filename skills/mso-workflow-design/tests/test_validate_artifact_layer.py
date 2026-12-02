@@ -242,3 +242,50 @@ def test_artifact_lineage_query_follows_executions():
         '<#s2> a wf:Edge, wf:Stream ; wf:from <#R> ; wf:to art:mainV ; wf:streamType "produces_to" .\n'), format="turtle")
     rows = [(str(r.source).rsplit("/", 1)[-1], str(r.execution), str(r.produced).rsplit("/", 1)[-1]) for r in g.query(qfile.read_text(encoding="utf-8"))]
     assert rows == [("main", "Refine", "mainV")]
+
+
+# ---- registry 는 agent-context/index/*.abox.ttl 전체의 합집합 ----
+
+def split_project(tmp: Path, concept_text: str, conv_text: str, workflow: str | None = None) -> Path:
+    root = project(tmp, concept_text, workflow)
+    (root / "agent-context/index/extra.abox.ttl").write_text(HEAD + conv_text, encoding="utf-8")
+    return root
+
+
+def test_registry_split_into_two_files_is_unioned(tmp_path):
+    """개념은 artifacts.abox.ttl, 규약은 extra.abox.ttl 에 있어도 Stream 검증이 통과한다(파일 순서 무관)."""
+    r = run(split_project(tmp_path, concept(), conv(), flow()))
+    assert r.returncode == 0 and "Violation 0건, Warning 0건" in r.stdout, r.stdout
+    assert "개념 1개, 규약 버전 1개" in r.stdout
+    # 반대 배치: 규약이 앞 파일, 개념이 뒤 파일
+    root = project(sub(tmp_path, "rev"), conv(), flow())
+    (root / "agent-context/index/extra.abox.ttl").write_text(HEAD + concept(), encoding="utf-8")
+    r = run(root)
+    assert r.returncode == 0 and "Violation 0건" in r.stdout, r.stdout
+
+
+def test_same_iri_defined_differently_in_two_files_is_violation(tmp_path):
+    r = run(split_project(tmp_path, reg(), conv(name="[date]_other_[title]")))
+    assert r.returncode == 1 and "Violation" in r.stdout and "Violation 0건" not in r.stdout, r.stdout
+    # 똑같이 정의된 중복은 합쳐져 위반이 아니다
+    assert run(split_project(sub(tmp_path, "same"), reg(), conv())).returncode == 0
+
+
+def test_explicit_registry_can_be_given_multiple_times(tmp_path):
+    root = split_project(tmp_path, concept(), conv(), flow())
+    r = run(root, "--registry", "agent-context/index/artifacts.abox.ttl", "--registry", "agent-context/index/extra.abox.ttl")
+    assert r.returncode == 0 and "개념 1개, 규약 버전 1개" in r.stdout, r.stdout
+    assert run(root, "--registry", "agent-context/index/artifacts.abox.ttl").returncode == 1  # 규약 없는 개념만 읽으면 위반
+
+
+def test_moving_a_committed_convention_between_files_is_not_a_violation(tmp_path):
+    root = project(tmp_path, reg(), flow())
+    git(root, "init", "-q"); git(root, "config", "user.email", "t@x.invalid"); git(root, "config", "user.name", "T")
+    git(root, "add", "-A"); git(root, "commit", "-qm", "init")
+    (root / "agent-context/index/artifacts.abox.ttl").write_text(HEAD + concept(), encoding="utf-8")  # 규약만 다른 파일로 이동
+    (root / "agent-context/index/moved.abox.ttl").write_text(HEAD + conv(), encoding="utf-8")
+    r = run(root)
+    assert r.returncode == 0 and "Violation 0건" in r.stdout, r.stdout
+    # 이동하면서 내용을 바꾸면 여전히 위반
+    (root / "agent-context/index/moved.abox.ttl").write_text(HEAD + conv(name="[date]_x_[title]"), encoding="utf-8")
+    assert "namingConvention 이 바뀜" in run(root).stdout

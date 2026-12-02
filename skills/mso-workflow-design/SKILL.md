@@ -292,7 +292,7 @@ art:publishedReport_c2 a wf:ArtifactConvention ;                        # 2026-0
 - **consumerType**: `Machine`(agent 친화) | `Hybrid` | `Human`(사람 친화) 중 정확히 하나. 유형(`wf:hasArtifactType`: KnowledgeStore, EventStore, LocalDatabase, Tool = Machine / Table, Document = Hybrid / Media = Human)의 audience 는 기본값이다. 소비 Execution 의 `hasSubject` 와 교차 점검한다.
 - **producer/consumer 는 저장하지 않고 Stream 에서 도출**한다. 소비하는데 생산자가 없으면 Violation(`wf:externalSource true` 면제), 생산하는데 소비자가 없으면 Violation(사람이 소비하면 `hasSubject human` Execution 으로). 어떤 Stream 도 쓰지 않는 등록 artifact 와 미등록 artifact 를 가리키는 Stream 은 Warning.
 - **계보 조회**: `references/queries/artifact-lineage.rq` 를 registry 와 workflow ABox 를 합친 그래프에 실행하면 "어떤 artifact 가 어떤 Execution 을 거쳐 어떤 artifact 가 되는가"를 얻는다. 소비 프로젝트가 `main → main_vN → published` 같은 단계를 workflow 로 정의하면 이 질의로 계보를 얻는다.
-- **어휘 위치**: `references/tbox/workflow-artifact-layer-tbox.ttl`(손 유지, `workflow-tbox-v07.ttl` 은 GENERATED 라 건드리지 않는다), `references/shapes/workflow-artifact-layer-shapes.ttl`. registry 는 `agent-context/index/artifacts.abox.ttl`, IRI 는 `https://mso.dev/id/<project>/artifact/<name>`.
+- **어휘 위치**: `references/tbox/workflow-artifact-layer-tbox.ttl`(손 유지, `workflow-tbox-v07.ttl` 은 GENERATED 라 건드리지 않는다), `references/shapes/workflow-artifact-layer-shapes.ttl`. registry 는 `agent-context/index/*.abox.ttl` 전체의 합집합(파일 분할·이동 자유, 같은 IRI 를 다르게 정의하면 Violation; `validate_artifact_layer.py --registry` 는 여러 번 지정 가능), IRI 는 `https://mso.dev/id/<project>/artifact/<name>`.
 
 ```bash
 python scripts/validate_artifact_layer.py --root . [--scan] [--json out.json] [--strict]   # rdflib, pyshacl 필요
