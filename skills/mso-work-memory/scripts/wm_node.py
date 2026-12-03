@@ -470,15 +470,32 @@ def cmd_relate(args):
     (중복 entry 를 append 하면 reader 의 first-seen-wins dedup 이 옛 줄을
     돌려주므로 애초에 동작하지 않는다.)
     """
+    if args.remove:
+        src, line_num, entry = _locate_for_write(args.source, "source entry")
+        relations = entry.get("relations") or []
+        kept = [r for r in relations if not (r.get("type") == args.type and r.get("target") == args.target)]
+        if len(kept) == len(relations):
+            print(f"변경 없음: {args.source} ──{args.type}──> {args.target} 관계가 없음")
+            return 0
+        entry["relations"] = kept
+        _save_entry(src, line_num, entry)
+        print(f"✓ 제거: {args.source} ──{args.type}──> {args.target}  ({src.name}:{line_num})")
+        return 0
     if args.type not in ALLOWED_RELATIONS:
-        print(f"[WARN] 알 수 없는 relation: {args.type}", file=sys.stderr)
+        # 모르는 관계 종류는 저장하지 않는다. 저장하면 validate 가 [REL] 오류를 내고, 지울 방법이 없어 정본에 남는다.
+        hint = ""
+        if args.target in ALLOWED_RELATIONS:
+            hint = (f"\n  인자 순서가 바뀐 것 같다: relate <source> <type> <target> 순서다. "
+                    f"→ relate {args.source} {args.target} {args.type}")
+        sys.exit(f"[ERROR] 알 수 없는 relation: {args.type} (허용: {', '.join(sorted(ALLOWED_RELATIONS))}){hint}")
 
     known_ids = {entry.get("id") for _s, _l, entry in _load_entries(workmem_root()) if "_parse_error" not in entry}
     src, line_num, entry = _locate_for_write(args.source, "source entry")
+
+    relations = entry.setdefault("relations", [])
     if args.target not in known_ids:
         print(f"[WARN] target entry 를 찾지 못함: {args.target} (dangling edge)", file=sys.stderr)
 
-    relations = entry.setdefault("relations", [])
     if any(r.get("type") == args.type and r.get("target") == args.target for r in relations):
         print(f"이미 존재: {args.source} ──{args.type}──> {args.target}")
         return 0
@@ -878,6 +895,8 @@ def main():
     p_rel.add_argument("source", help="relation 을 붙일 entry id")
     p_rel.add_argument("type", help=f"relation type ({', '.join(sorted(ALLOWED_RELATIONS))})")
     p_rel.add_argument("target", help="대상 entry id")
+    p_rel.add_argument("--remove", action="store_true",
+                       help="이 relation 을 지운다(잘못 단 관계 정정). 모르는 type 으로 저장된 옛 관계도 지울 수 있게 type 검사 전에 처리한다")
     p_rel.set_defaults(func=cmd_relate)
 
     p_edit = sub.add_parser("edit", help="기존 기록의 description/content/tags/scope/metadata 를 제자리에서 고친다")

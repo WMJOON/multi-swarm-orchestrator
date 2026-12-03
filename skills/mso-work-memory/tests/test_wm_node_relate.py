@@ -128,12 +128,43 @@ def test_relate_warns_on_dangling_target_but_records(tmp_path):
     assert ar["relations"] == [{"type": "followed-by", "target": "UD-9999"}]
 
 
-def test_relate_warns_on_unknown_relation_type(tmp_path):
+def test_relate_rejects_unknown_relation_type_without_writing(tmp_path):
+    """모르는 관계 종류는 저장하지 않는다. 저장하면 validate 오류가 정본에 남는다(MyCopilot IN-01a239cb329a)."""
     workmem = tmp_path / "work-memory"
     _seed_ar_ud(workmem)
 
     result = _run(workmem, "relate", "AR-0001", "bogus-relation", "UD-0001")
+    assert result.returncode != 0
     assert "알 수 없는 relation" in result.stderr
+    assert _entry(workmem, "track-record/alternatives-record.jsonl", "AR-0001")["relations"] == []
+
+
+def test_relate_hints_swapped_arguments(tmp_path):
+    """relate <source> <target> <type> 처럼 순서를 바꿔 넣으면 거부하고 바른 명령을 알려 준다."""
+    workmem = tmp_path / "work-memory"
+    _seed(workmem, "track-record", "issue-note", "IN-0001")
+    _seed(workmem, "track-record", "trouble-shooting", "TS-0001")
+
+    result = _run(workmem, "relate", "IN-0001", "TS-0001", "resolved-by")
+    assert result.returncode != 0
+    assert "relate IN-0001 resolved-by TS-0001" in result.stderr
+    assert _entry(workmem, "track-record/issue-note.jsonl", "IN-0001")["relations"] == []
+
+
+def test_relate_remove_deletes_edge_including_legacy_unknown_type(tmp_path):
+    """--remove 는 잘못 들어간 옛 관계(모르는 type)도 지운다. 다른 관계는 남긴다."""
+    workmem = tmp_path / "work-memory"
+    _seed(workmem, "track-record", "issue-note", "IN-0001",
+          relations=[{"type": "TS-0001", "target": "resolved-by"}, {"type": "resolved-by", "target": "TS-0001"}])
+    _seed(workmem, "track-record", "trouble-shooting", "TS-0001")
+
+    result = _run(workmem, "relate", "IN-0001", "TS-0001", "resolved-by", "--remove")
+    assert result.returncode == 0, result.stderr
+    assert _entry(workmem, "track-record/issue-note.jsonl", "IN-0001")["relations"] == [{"type": "resolved-by", "target": "TS-0001"}]
+
+    again = _run(workmem, "relate", "IN-0001", "TS-0001", "resolved-by", "--remove")
+    assert again.returncode == 0
+    assert "변경 없음" in again.stdout
 
 
 def test_related_entries_pass_validate_and_appear_in_graph(tmp_path):
