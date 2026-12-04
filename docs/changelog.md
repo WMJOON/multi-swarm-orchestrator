@@ -1,3 +1,17 @@
+## v0.18.0 (2026-12-04) — 루트 번호 접두어 단독 소유 검사, copy-form 훅의 TTL index 읽기
+
+ADR: `planning/mso-v0.18.0-ADR-numbering-ownership.md`
+
+### Added
+
+- **`wf:numberingPattern`** (`mso-scaffold-design` 0.13.0, `mso-workflow-design` 0.14.4): 루트 노드의 선택 속성(YAML `project.numbering_pattern`). 값이 있으면 루트 번호 하나를 폴더 하나만 쓴다. `sf_node.py inventory` 는 실제 폴더(선언 여부 무관)의 번호 중복을 `[NUMBERING]` 으로, `validate` 는 루트 모듈 선언의 번호 중복을 ERROR 로 보고한다. 하위 폴더(`99_history/*` 등)는 검사하지 않는다. 속성이 없으면 동작 불변.
+- TBox·`index_ttl.py`(읽기)·`index_yaml_to_ttl.py`(쓰기)가 `numberingPattern` 을 다룬다.
+- 시험: 00 두 폴더 실패, 미선언 중복 폴더 실패, 히스토리 안 중복 통과, 메타·번호 없는 폴더 무시, 패턴 없음 무검사, 로더 왕복, 훅 보고.
+
+### Fixed
+
+- `init.py --hook`(`mso-repository-setup` 0.13.4): copy-form 으로 복사한 `sf_node.py` 가 형제 스킬의 `index_ttl.py` 를 찾지 못해 정본 `index.abox.ttl` 을 YAML 로 읽다 실패했다. `index_ttl.py` 를 `sf_node.py` 옆에 함께 복사한다. 로더가 없으면 `sf_node.py` 는 YAML 로 오독하지 않고 원인을 밝힌 오류를 낸다. 시험 1건 추가.
+
 ## v0.17.2 (2026-12-01) — Turtle 긴 문자열 닫힘 따옴표 규격화, 연관 저장소 점검의 .nt 인식
 
 ### Fixed

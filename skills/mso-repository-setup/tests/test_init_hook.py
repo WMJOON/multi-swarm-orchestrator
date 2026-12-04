@@ -76,6 +76,25 @@ def test_hook_copies_scripts_including_wm_context(init_mod, project):
     assert (scripts / "wm_context.py").stat().st_mode & 0o111
 
 
+def test_copied_sf_node_reads_ttl_index(init_mod, project):
+    """copy-form sf_node.py 는 옆의 index_ttl.py 로 정본 index.abox.ttl 을 읽는다(형제 스킬 없이)."""
+    import subprocess, sys
+    assert init_mod.cmd_hook(project) != 1
+    scripts = project / ".claude" / "scripts"
+    assert (scripts / "index_ttl.py").exists(), "index_ttl.py 미복사"
+    idx = project / "agent-context" / "index"
+    idx.mkdir(parents=True, exist_ok=True)
+    (idx / "index.abox.ttl").write_text(
+        '@prefix wf: <https://mso.dev/ontology/workflow#> .\n@prefix d: <urn:t:> .\n'
+        'd:r a wf:Directory ; wf:dirKind "root" ; wf:projectId "p" ; wf:projectName "p" ; wf:description "p" ; '
+        'wf:owner "o" ; wf:updated "2026-12-04" ; wf:rootOffset "../.." ; wf:path "./" .\n'
+        'd:m a wf:Directory ; wf:dirKind "module" ; wf:moduleId "m" ; wf:path "m/" ; wf:description "m" .\n',
+        encoding="utf-8")
+    r = subprocess.run([sys.executable, str(scripts / "sf_node.py"), "validate", str(idx / "index.abox.ttl")],
+                       capture_output=True, text=True, cwd=scripts)
+    assert r.returncode == 0 and "ERROR 0개" in r.stdout, r.stdout + r.stderr
+
+
 def test_hook_registers_workflow_context_on_user_prompt_submit(init_mod, project):
     assert init_mod.cmd_hook(project) != 1
 

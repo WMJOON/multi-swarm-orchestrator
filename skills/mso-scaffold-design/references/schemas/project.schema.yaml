@@ -40,3 +40,12 @@ fields:
       예: "../.." — index.yaml 이 agent-context/index/ 안에 있고 프로젝트 루트가
       그 두 단계 위일 때. modules[].path 는 이 루트 기준 상대로 해석됨.
       값이 없으면 yaml 부모 디렉토리가 프로젝트 루트.
+
+  numbering_pattern:
+    required: false
+    type: string
+    description: |
+      루트 바로 아래 디렉토리 이름의 번호 접두어 정규식. 첫 캡처 그룹이 번호다. 예: "^(\\d{2})_".
+      값이 있으면 번호 하나를 디렉토리 하나만 쓴다. validate 는 루트 모듈 선언의 중복을 ERROR 로,
+      inventory 는 실제 폴더(선언 여부 무관)의 중복을 [NUMBERING] 으로 보고한다. 하위 폴더는 검사하지 않는다.
+      TTL 정본에서는 루트 노드의 wf:numberingPattern.

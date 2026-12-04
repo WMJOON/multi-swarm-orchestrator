@@ -94,7 +94,7 @@ failed=0
 if [ "$validate_status" -ne 0 ] || [ "$inventory_status" -ne 0 ]; then
   failed=1
 fi
-if printf '%s\n%s\n' "$validate_out" "$inventory_out" | grep -Eq '\[ERROR\]|\[MISSING\]|\[EXTRA\]|ERROR [1-9]'; then
+if printf '%s\n%s\n' "$validate_out" "$inventory_out" | grep -Eq '\[ERROR\]|\[MISSING\]|\[EXTRA\]|\[NUMBERING\]|ERROR [1-9]'; then
   failed=1
 fi
 

@@ -22,6 +22,7 @@ from __future__ import annotations
 
 import argparse
 import sys
+import re
 import unicodedata
 from pathlib import Path
 
@@ -185,7 +186,10 @@ class ResolvedScaffold:
 
 
 def _load_yaml(path: Path) -> dict | None:
-    if path.suffix == ".ttl" and _load_index_any is not None:  # 정본 index.abox.ttl
+    if path.suffix == ".ttl":  # 정본 index.abox.ttl
+        if _load_index_any is None:
+            raise RuntimeError(f"TTL index 를 읽을 index_ttl.py 가 없다: {path} "
+                               "(sf_node.py 옆에 두거나 mso-workflow-design 형제 스킬이 필요)")
         return _load_index_any(path) if path.is_file() else None
     try:
         with open(path) as f:
@@ -376,6 +380,33 @@ def _recurse_index(
 
 # ─── validate ─────────────────────────────────────────────────────────────────
 
+# ─── numbering (루트 번호 접두어 단독 소유, opt-in) ────────────────────────────
+
+def _numbering_conflicts(names, pattern: str) -> dict[str, list[str]]:
+    """이름 목록에서 같은 번호(pattern 의 첫 캡처 그룹)를 쓰는 이름들을 모은다. 둘 이상인 번호만 돌려준다."""
+    rx = re.compile(pattern)
+    by_num: dict[str, list[str]] = {}
+    for name in names:
+        hit = rx.match(name)
+        if hit:
+            by_num.setdefault(hit.group(1), []).append(name)
+    return {n: sorted(v) for n, v in sorted(by_num.items()) if len(v) > 1}
+
+
+def _validate_numbering(resolved: "ResolvedScaffold") -> list[Issue]:
+    """project.numbering_pattern 이 있으면 루트 모듈 선언끼리 번호가 겹치는지 본다."""
+    pattern = (resolved.project or {}).get("numbering_pattern")
+    if not pattern or resolved.fs_root is None:
+        return []
+    try:
+        re.compile(pattern)
+    except re.error as e:
+        return [Issue("project", "numbering_pattern", f"정규식 오류: {e}")]
+    root_names = [fs.name for mid, fs in resolved.module_fs_root.items() if fs.parent == resolved.fs_root]
+    return [Issue("project", "numbering_pattern", f"번호 {num} 를 루트 모듈 여럿이 쓴다: {', '.join(names)}")
+            for num, names in _numbering_conflicts(root_names, pattern).items()]
+
+
 def cmd_validate(yaml_path: str):
     path = Path(yaml_path)
     if not path.exists():
@@ -386,6 +417,7 @@ def cmd_validate(yaml_path: str):
 
     issues.extend(_validate_project(resolved.project))
     issues.extend(_validate_modules_global(resolved))
+    issues.extend(_validate_numbering(resolved))
 
     _print_issues(issues, yaml_path)
     return len([i for i in issues if i.level == "error"]) == 0
@@ -586,8 +618,26 @@ def cmd_inventory(yaml_path: str, root: str | None = None):
                 rel = d.name
             extra.append(f"unregistered dir: {rel}")
 
+    # numbering: 루트 바로 아래 실제 폴더(선언 여부 무관)에서 번호 중복
+    numbering: list[str] = []
+    pattern = (resolved.project or {}).get("numbering_pattern")
+    if pattern:
+        try:
+            top = [d.name for d in fs_root.iterdir() if d.is_dir() and not d.name.startswith(".")]
+            for num, names in _numbering_conflicts(top, pattern).items():
+                numbering.append(f"번호 {num}: {', '.join(names)}")
+        except re.error as e:
+            numbering.append(f"numbering_pattern 정규식 오류: {e}")
+
+    if numbering:
+        print("[NUMBERING] 번호 하나를 여러 루트 디렉토리가 쓴다:")
+        for n in numbering:
+            print(f"  ✗ {n}")
+        print()
+
     if not missing and not extra:
-        print("  ✓ 선언과 실제 트리가 일치합니다.")
+        if not numbering:
+            print("  ✓ 선언과 실제 트리가 일치합니다.")
         _print_archived(archived)
         return
 

@@ -158,6 +158,8 @@ wf:version a owl:DatatypeProperty ; rdfs:label "version"@ko ; rdfs:domain wf:Dir
 wf:rootOffset a owl:DatatypeProperty ; rdfs:label "rootOffset"@ko ; rdfs:domain wf:Directory ; rdfs:range xsd:string .
 wf:remote a owl:DatatypeProperty ; rdfs:label "remote"@ko ; rdfs:domain wf:Directory ; rdfs:range xsd:string .
 wf:sourcePolicy a owl:DatatypeProperty ; rdfs:label "sourcePolicy"@ko ; rdfs:domain wf:Directory ; rdfs:range xsd:string .
+wf:numberingPattern a owl:DatatypeProperty ; rdfs:label "numberingPattern"@ko ; rdfs:domain wf:Directory ; rdfs:range xsd:string ;
+    rdfs:comment "루트 노드 전용(선택). 루트 바로 아래 폴더 이름의 번호 접두어 정규식, 첫 캡처 그룹이 번호다(예: ^(\\d{2})_). 있으면 번호 하나를 폴더 하나만 쓴다(sf_node.py validate/inventory)."@ko .
 wf:rootFile a owl:DatatypeProperty ; rdfs:label "rootFile"@ko ; rdfs:domain wf:Directory ; rdfs:range xsd:string ;
     rdfs:comment "루트에 있는 필수 파일(root_files)"@ko .
 wf:exclusion a owl:DatatypeProperty ; rdfs:label "exclusion"@ko ; rdfs:domain wf:Directory ; rdfs:range xsd:string ;

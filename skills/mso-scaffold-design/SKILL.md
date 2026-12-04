@@ -16,7 +16,7 @@ description: >
   (5) workflow TTL 의 `wf:dirPath` 가 참조하는 경로 등록,
   (6) artifact stream TTL을 확인한 뒤 index/sub_index/data_registry 연결 점검.
 metadata:
-  version: "0.12.2"
+  version: "0.13.0"
 ---
 
 # MSO Scaffold Design v2
@@ -183,6 +183,15 @@ python sf_node.py inventory ../../../../index.yaml
 ```
 
 > Inventory check는 관측성 산출물이다. 선언이 SSOT.
+
+#### 번호 접두어 단독 소유 (opt-in, v0.13.0)
+
+루트 폴더를 `{NN}_{name}/` 으로 번호 매기는 저장소는 루트 노드에 `wf:numberingPattern "^(\\d{2})_"`(YAML `project.numbering_pattern`)를 둔다. 첫 캡처 그룹이 번호다.
+
+- `inventory`: 루트 바로 아래 **실제 폴더**(선언 여부 무관)에서 같은 번호를 둘 이상이 쓰면 `[NUMBERING]` 으로 보고한다. 이름을 바꾼 뒤 옛 경로로 커밋된 파일이 번호를 다시 만드는 경우를 잡는다.
+- `validate`: 루트 모듈 선언끼리 번호가 겹치면 ERROR.
+- 하위 폴더(예: `99_history/*`)는 형제가 아니므로 검사하지 않는다. 숨김 폴더·번호 없는 폴더는 무시한다. 속성이 없으면 검사하지 않는다.
+- `hooks/scaffold-check.sh` 는 `[NUMBERING]` 을 불일치로 보고한다.
 
 ## Node Schema & Tool (sf_node.py)
 

@@ -97,7 +97,8 @@ def build(root: Path, yaml_path: Path, registry: Path, out: Path, check: bool) -
                   "owner": project.get("owner"), "updated": project.get("updated"),
                   "version": project.get("version"), "rootOffset": project.get("root_offset"),
                   "remote": project.get("remote"), "sourcePolicy": project.get("source_policy"),
-                  "description": project.get("description"), "status": project.get("status")}
+                  "description": project.get("description"), "status": project.get("status"),
+                  "numberingPattern": project.get("numbering_pattern")}
     for path in paths:
         node = dir_iri(path)
         g.add((node, RDF.type, WF.Directory))

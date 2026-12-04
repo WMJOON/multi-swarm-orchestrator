@@ -62,3 +62,24 @@ def test_clean_scaffold_stays_silent_in_both_modes(tmp_path):
     for stdin in (json.dumps({"hook_event_name": "PostToolUse"}), ""):
         out = _run(tmp_path, tool, stdin)
         assert out.returncode == 0 and out.stdout == ""
+
+
+def test_numbering_conflict_is_reported_by_real_tool(tmp_path):
+    """실제 sf_node.py 로: 루트 번호 중복만 있어도(선언·실제 일치) 훅이 [NUMBERING] 을 보고한다."""
+    subprocess.run(["git", "init", "-q"], cwd=tmp_path, check=True)
+    idx = tmp_path / "agent-context" / "index"
+    idx.mkdir(parents=True)
+    (idx / "index.abox.ttl").write_text(
+        '@prefix wf: <https://mso.dev/ontology/workflow#> .\n@prefix d: <urn:test:dir:> .\n'
+        'd:root a wf:Directory ; wf:dirKind "root" ; wf:projectId "p" ; wf:projectName "p" ; wf:description "p" ; '
+        'wf:owner "o" ; wf:updated "2026-12-04" ; wf:rootOffset "../.." ; wf:path "./" ; '
+        'wf:numberingPattern "^(\\\\d{2})_" .\n'
+        'd:a a wf:Directory ; wf:dirKind "module" ; wf:moduleId "00_a" ; wf:path "00_a/" ; wf:description "a" .\n'
+        'd:b a wf:Directory ; wf:dirKind "module" ; wf:moduleId "00_b" ; wf:path "00_b/" ; wf:description "b" .\n',
+        encoding="utf-8")
+    (tmp_path / "00_a").mkdir()
+    (tmp_path / "00_b").mkdir()
+    tool = Path(__file__).resolve().parents[1] / "scripts" / "sf_node.py"
+    out = _run(tmp_path, tool, json.dumps({"hook_event_name": "PostToolUse"}))
+    ctx = json.loads(out.stdout)["hookSpecificOutput"]["additionalContext"]
+    assert "[NUMBERING]" in ctx and "번호 00: 00_a, 00_b" in ctx, ctx

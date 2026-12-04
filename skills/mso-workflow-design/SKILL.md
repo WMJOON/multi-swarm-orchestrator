@@ -16,7 +16,7 @@ description: >
   (4) user/agent decision subject 명시,
   (5) 모듈 간 dependencies 선언.
 metadata:
-  version: "0.14.3"
+  version: "0.14.4"
 ---
 
 # MSO Workflow Design v2

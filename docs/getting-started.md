@@ -15,7 +15,7 @@ bash install.sh --all         # Claude + Codex + Gemini(Antigravity)
 bash install.sh --codex-legacy # 구형 ~/.codex/skills 설치가 명시적으로 필요할 때만
 
 # 옵션 B: sync-agents-global.sh (글로벌 링크 허브 경유)
-bash 00_agents_global_links/sync-agents-global.sh sync
+bash _agents_global_links/sync-agents-global.sh sync
 ```
 
 Codex user-scope skill 정본은 `~/.agents/skills/`이다. 동일한 skill name을 서로 다른

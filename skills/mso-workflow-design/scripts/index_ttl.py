@@ -1,7 +1,8 @@
 """index 로더: index.abox.ttl(정본) 또는 index.yaml(전환기 폴백)을 같은 dict 모양으로 읽는다.
 
 dict 모양(index.yaml 과 동일):
-  project: {id, name, description, owner, updated, version, root_offset, status, remote, source_policy}
+  project: {id, name, description, owner, updated, version, root_offset, status, remote, source_policy,
+            numbering_pattern}
   modules: [{id, path, role?, description?, status?, data_type?, artifact_type?, subdirs?: [{path, description?, status?}]}]
   root_files: [..], exclusions: [..]
 
@@ -54,7 +55,7 @@ def load_index(path: str | Path) -> dict:
     for key, prop in (("id", "projectId"), ("name", "projectName"), ("description", "description"),
                       ("owner", "owner"), ("updated", "updated"), ("version", "version"),
                       ("root_offset", "rootOffset"), ("status", "status"), ("remote", "remote"),
-                      ("source_policy", "sourcePolicy")):
+                      ("source_policy", "sourcePolicy"), ("numbering_pattern", "numberingPattern")):
         v = val(root, prop)
         if v is not None:
             project[key] = v

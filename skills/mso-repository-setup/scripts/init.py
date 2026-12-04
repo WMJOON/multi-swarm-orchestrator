@@ -442,6 +442,13 @@ def cmd_hook(target: Path, worthy_paths: str | None = None, provider: str = "cla
         shutil.copy(sf_src, scripts_dst / "sf_node.py")
         (scripts_dst / "sf_node.py").chmod(0o755)
         copied.append("sf_node.py")
+    # sf_node.py reads the canonical index.abox.ttl through mso-workflow-design's
+    # index_ttl.py. A copied sf_node.py cannot reach the sibling skill, so the loader
+    # sits next to it (python puts the script directory on sys.path).
+    idx_src = scaffold_skill_dir.parent / "mso-workflow-design" / "scripts" / "index_ttl.py"
+    if idx_src.exists():
+        shutil.copy(idx_src, scripts_dst / "index_ttl.py")
+        copied.append("index_ttl.py")
     if schema_src.exists():
         schema_dst = target / provider_dir_name / "references" / "schemas"
         if schema_dst.exists():
