@@ -44,6 +44,14 @@ commit_one() {
   # work-memory 경로를 repo 루트 상대 pathspec 으로 변환 (절대경로 박지 않음).
   rel=$(python3 -c 'import os,sys; print(os.path.relpath(sys.argv[1], sys.argv[2]))' "$wm" "$repo" 2>/dev/null) || rel="work-memory"
   git -C "$repo" add -- "$rel" 2>/dev/null || return 0
+  # iCloud/Finder 충돌 사본("이름 2.jsonl", ".gitkeep 2")은 새로 추가하지 않는다. 다른 기기에서 생긴 사본이
+  # 폴더째 add 로 휩쓸려 들어가 같은 기록이 두 번 커밋된 사고가 있었다(2026-12-08). 이미 추적 중인 파일은 그대로 둔다.
+  git -C "$repo" diff --cached --name-only --diff-filter=A -z -- "$rel" 2>/dev/null \
+    | while IFS= read -r -d '' _f; do
+        case "${_f##*/}" in
+          *\ [0-9]|*\ [0-9][0-9]|*\ [0-9].*|*\ [0-9][0-9].*) git -C "$repo" reset -q -- "$_f" 2>/dev/null ;;
+        esac
+      done
   if ! git -C "$repo" diff --cached --quiet -- "$rel" 2>/dev/null; then
     git -C "$repo" commit -q -m "chore(work-memory): auto log trail [hook]" -- "$rel" 2>/dev/null || true
   fi

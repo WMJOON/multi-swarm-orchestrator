@@ -98,3 +98,31 @@ def test_check_hook_accepts_nested_work_memory_repository(tmp_path: Path) -> Non
         capture_output=True,
     )
     assert result.returncode == 0
+
+
+def test_commit_hook_skips_new_icloud_conflict_copies(tmp_path: Path) -> None:
+    project = tmp_path / "project"
+    workmem = project / "agent-context" / "work-memory"
+    (workmem / "auditlog").mkdir(parents=True)
+    (workmem / "track-record").mkdir()
+    init_git(project)
+    log = workmem / "auditlog" / "AU-1.jsonl"
+    log.write_text('{"id":"AU-1"}\n', encoding="utf-8")
+    run("git", "add", "-A", cwd=project)
+    run("git", "commit", "-qm", "init", cwd=project)
+
+    log.write_text('{"id":"AU-1"}\n{"id":"AU-2"}\n', encoding="utf-8")
+    (workmem / "auditlog" / "AU-1 2.jsonl").write_text('{"id":"AU-1"}\n', encoding="utf-8")
+    (workmem / "track-record" / "user-decision 3.nt").write_text("x\n", encoding="utf-8")
+    (workmem / "track-record" / ".gitkeep 2").write_text("", encoding="utf-8")
+    (workmem / "track-record" / "v1.2.nt").write_text("y\n", encoding="utf-8")
+    env = {**os.environ, "PROJECT_DIR": str(project), "WORKMEM_DIR": str(workmem), "MSO_WM_LINKED": "0"}
+    subprocess.run(["bash", str(HOOKS / "commit-work-memory.sh")], cwd=project, env=env,
+                   check=True, text=True, capture_output=True)
+
+    committed = run("git", "show", "--name-only", "--format=", "HEAD", cwd=project).stdout.split("\n")
+    assert "agent-context/work-memory/auditlog/AU-1.jsonl" in committed
+    assert "agent-context/work-memory/track-record/v1.2.nt" in committed
+    assert not any(" 2" in f or " 3" in f for f in committed)
+    untracked = run("git", "status", "--porcelain", "--untracked-files=all", cwd=project).stdout
+    assert "AU-1 2.jsonl" in untracked and "user-decision 3.nt" in untracked and ".gitkeep 2" in untracked

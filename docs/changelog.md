@@ -1,3 +1,14 @@
+## v0.18.1 (2026-12-08) — 자동 커밋 훅이 iCloud 충돌 사본을 커밋하지 않음, relate 관계 종류 검사
+
+### Fixed
+
+- **`hooks/commit-work-memory.sh`** (`mso-work-memory` 0.17.3): work-memory 폴더를 통째로 `git add` 하면서 다른 기기에서 생긴 iCloud/Finder 충돌 사본("이름 2.jsonl", "이름 3.nt", ".gitkeep 2")까지 커밋했다. 사본에 든 기록이 원본과 중복으로 쌓였다. 이제 새로 추가되는 파일 중 이름이 " 숫자"(확장자 앞 포함)로 끝나는 것은 스테이징에서 뺀다. 이미 추적 중인 파일은 건드리지 않는다. 시험 1건 추가(`test_nested_work_memory_hooks.py`).
+- **`wm_node.py relate`**: 모르는 관계 종류를 경고만 하고 저장해, validate 의 [REL] 오류가 정본에 남고 지울 방법이 없었다. 이제 거부하고, 인자 순서가 바뀐 경우(`relate <source> <type> <target>`)를 안내한다. `--remove` 로 관계를 지울 수 있다(옛 잘못된 관계 포함). 시험 추가(`test_wm_node_relate.py`).
+
+### 업그레이드
+
+- copy-form 으로 설치한 프로젝트는 `.claude/scripts/commit-work-memory.sh`(Codex 는 `.codex/scripts/`)를 새 훅으로 바꾼다. 저장소 `.gitignore` 에 `* [0-9]`, `* [0-9].*` 를 함께 두면 손으로 하는 `git add` 도 막힌다.
+
 ## v0.18.0 (2026-12-04) — 루트 번호 접두어 단독 소유 검사, copy-form 훅의 TTL index 읽기
 
 ADR: `planning/mso-v0.18.0-ADR-numbering-ownership.md`
