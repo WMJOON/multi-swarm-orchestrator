@@ -204,6 +204,12 @@
    "property": "needsReview",
    "kind": "datatype",
    "datatype": "boolean"
+  },
+  "path_base": {
+   "property": "pathBase",
+   "kind": "datatype",
+   "datatype": "string",
+   "multiple": true
   }
  },
  "types": {

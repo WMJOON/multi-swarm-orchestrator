@@ -92,6 +92,8 @@ common:
   component:   {property: component, kind: datatype, datatype: string}
   module:      {property: inModule, kind: object, range: Module}
   needs_review: {property: needsReview, kind: datatype, datatype: boolean}
+  # 기록이 인용한 상대경로의 기준 디렉터리(프로젝트 루트 기준). 문자열 또는 리스트. optimizer 의 사라진 경로·끊긴 경로 판정이 먼저 찾는다.
+  path_base:   {property: pathBase, kind: datatype, datatype: string, multiple: true}
 
 types:
   issue-note:

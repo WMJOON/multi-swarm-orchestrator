@@ -21,7 +21,7 @@ description: >
       camelCase hooks.json(PostToolUse/Stop/PreInvocation) 을 기존 snake_case
       훅 계약으로 변환한다 (등록은 mso-repository-setup 담당).
 metadata:
-  version: "0.17.4"
+  version: "0.17.5"
 ---
 
 # MSO Work Memory
@@ -96,6 +96,7 @@ linked_repos:
 - **커밋**: `commit-work-memory.sh` 가 루트에 더해 `autocommit: true` 저장소의 work-memory 를 각자의 git 에서 커밋한다. work-memory 경로만 stage 하고 push 하지 않으며 서브모듈 포인터는 건드리지 않는다. `MSO_WM_LINKED=0` 으로 이 확장만 끈다.
 - **넛지**: `work-memory-check.sh` 는 SessionStart 에서, 연관 저장소의 work-memory 최신 기록보다 나중에 바뀐 파일이 있으면 어느 저장소에 기록이 필요할 수 있는지 알린다. 파일 수정 시각 기준이라 체크아웃·풀로 바뀐 파일도 흔적으로 센다(오탐 가능).
 - 해석기: `scripts/wm_repos.py list|resolve`. 시험: `tests/test_linked_repos.py`.
+- **경로 기준**(v0.18.3, optimizer 가 읽음): 기록이 인용한 상대경로가 서브모듈 아래 공통 폴더 기준이면 기록 metadata `path_base`(문자열·리스트) 또는 등록부 `path_bases: {<component>: [경로], "*": [경로]}` 로 기준 디렉터리를 준다(프로젝트 루트 기준). `path_base_auto: false` 는 1단계 자동 보조를 끈다. 규칙은 mso-workflow-optimizer `references/analysis.md` '경로 기준'.
 
 ## Entry 타입 매트릭스
 

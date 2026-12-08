@@ -1,3 +1,24 @@
+## v0.18.3 (2026-12-08) — optimizer 경로 기준(path_base): 서브모듈 아래 공통 폴더 기준 경로 오탐 수정
+
+### Fixed
+
+- **`wm_analyze.py` stale·quality 경로 판정** (`mso-workflow-optimizer` 1.0.5): v0.18.2 는 서브모듈 루트까지만 찾아, 기록의 경로가 서브모듈 아래 공통 폴더(예: `04.modules/tok/ontology/`) 기준이면 여전히 '사라진 경로'로 오탐했다(실사용 저장소에서 서브모듈 경로 후보 10건 중 8건). 경로 기준을 세 단계로 찾는다.
+  1. 기록 metadata `path_base`(문자열·리스트, 프로젝트 루트 기준): 가장 먼저 탐색한다.
+  2. `linked-repos.yaml` 의 `path_bases: {<component>: [...], "*": [...]}`: component/module 값으로 고르고 `"*"` 는 모든 기록에 붙는다. 스킬에서 복사되는 `schema.yaml` 대신 이 파일에 둔 이유는 프로젝트별 연관 저장소 위치 등록부이고, optimizer 가 이미 탐색 루트용으로 읽으며, `wm_link` 가 모르는 최상위 키를 보존하기 때문이다.
+  3. 자동 보조(기본 켬, `path_base_auto: false` 로 끔): 서브모듈·연관 저장소 루트 바로 아래 1단계 폴더 중 경로 전체가 있는 곳을, 모든 루트를 통틀어 정확히 하나일 때만 인정한다. 프로젝트 루트 하위는 보지 않는다. 명시 기준(1·2)을 선언한 기록에는(디렉터리가 없어도) 쓰지 않는다. `"*"` 는 모든 기록에 붙어 자동 보조를 모두 끄므로, 서브모듈마다 기준이 다르면 component 매핑을 쓴다.
+- quality 의 끊긴 경로 판정이 v0.18.2 changelog 와 달리 기록별 힌트를 쓰지 않았다. 이제 stale 과 같은 기록별 루트·자동 보조 규칙을 쓴다.
+
+### Added
+
+- **metadata 명세 `path_base`** (`mso-work-memory` 0.17.5): `common` 에 `{property: pathBase, datatype: string, multiple: true}` 를 추가해 `wm_node validate` 가 명세에 없는 키로 경고하지 않는다. `wm_gen_vocab.py` 로 TBox·shapes·`metadata-spec.json` 을 다시 생성했다.
+- 시험: optimizer 7건(공통 폴더 기준 경로 오탐 아님·진짜 사라진 경로 보고, 모호하면 자동 보조 안 씀, metadata path_base 우선·자동 보조 차단, `linked-repos.yaml` `path_bases` 의 component·`"*"`·자동 끔, quality 끊긴 경로 같은 규칙, .nt 저장소 왕복 후 판정, 없는 디렉터리를 선언해도 자동 보조 차단), work-memory 1건(path_base 문자열·리스트 경고 없음, 빈 값 오류).
+
+### 알려진 한계
+
+- 파일 이름이 바뀐 경로는 어느 기준으로도 찾지 못해 계속 보고된다. 이때는 `moved_paths` 를 쓴다.
+- 명시 기준은 최상위 디렉터리 필터에도 쓰이므로, 예전에 '외부 경로'로 건너뛰던 경로 중 그 기준 아래에서 이름이 바뀐 것이 새로 보고될 수 있다(진짜 양성). 자동 보조는 이 필터를 넓히지 않는다.
+- 루트 `tests/test_skill_interactions.py::test_readme_reflects_current_version_and_structure` 는 README 헤더(v0.17)가 changelog 최신 minor(v0.18)와 달라 이 변경 전부터 실패한다.
+
 ## v0.18.2 (2026-12-08) — optimizer 오탐·멈춤 수정, relate 무효 관계 정리, validate 경로 선택
 
 ### Fixed

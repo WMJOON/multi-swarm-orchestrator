@@ -1,4 +1,4 @@
-# Multi-Swarm Orchestrator (MSO) v0.17
+# Multi-Swarm Orchestrator (MSO) v0.18
 
 MSO는 **Repository Execution System**이다.
 
@@ -13,23 +13,24 @@ Claude Code, Codex 같은 provider runtime을 대체하지 않는다. 그 위에
 
 > README에는 **현재 마이너 버전의 운영 의미**만 남긴다. 패치와 이전 버전의 상세 변경은 changelog로 이동한다.
 
-### v0.17 (2026-11-29) — 워크플로 노드 전이를 그 노드가 속한 저장소의 worklog 에 기록한다
+### v0.18 (2026-12-04) — 루트 번호 소유 검사, 충돌 사본 차단, optimizer 오탐 정리
 
-**1. 노드를 옮기면 기록이 그 저장소에 남는다.**
-`wm_context.py cursor set <노드> --repo <저장소>` 는 노드가 속한 저장소의 `agent-context/work-memory/worklog/worklog.nt` 에 WL 한 건을 덧붙인다. 현재 세션 저장소가 아니다. 노드·워크플로·직전 노드는 ABox IRI 객체로 적고(`sh:nodeKind sh:IRI`), 노드 local id 는 기존 `node` 매핑에도 남는다. 노드가 해석되지 않거나 저장소에 work-memory 가 없으면 아무것도 쓰지 않고 종료 코드 1로 끝난다. `--repo` 를 생략하면 예전처럼 커서만 쓴다.
+**1. 루트 번호 하나는 폴더 하나만 쓴다.**
+`wf:numberingPattern`(YAML `project.numbering_pattern`)을 선언하면 `sf_node.py inventory` 가 실제 루트 폴더의 번호 중복을 `[NUMBERING]` 으로, `validate` 가 루트 모듈 선언의 번호 중복을 오류로 보고한다. 선언하지 않으면 동작은 그대로다(v0.18.0).
 
-**2. 주입도 커서가 가리키는 저장소에서 한다.**
-커서에 `repo` 가 있으면 `workflow-context-hook.py` 는 그 저장소의 work-memory 에서 노드에 매핑된 기록을 주입한다(전이 기록 포함).
+**2. 자동 커밋 훅이 iCloud/Finder 충돌 사본을 커밋하지 않는다.**
+`commit-work-memory.sh` 는 새로 추가되는 "이름 2.jsonl", ".gitkeep 2" 같은 파일을 스테이징에서 뺀다. 복사본 설치(`.claude/scripts`, `.codex/scripts`)는 새 훅으로 바꿔야 한다(v0.18.1).
 
-**3. 복사본 설치는 파일 다섯 개를 맞춘다.**
-프로젝트 훅 사본(`.claude/scripts`, `.codex/scripts`)은 `workflow-context-hook.py`, `wm_context.py`, `wm_store.py`, `metadata-spec.json`, `wf_resolve.py` 가 함께 있어야 `cursor set --repo` 가 동작한다(v0.17.1).
+**3. optimizer 가 서브모듈 경로와 기록 형식 차이에 강해졌다.**
+인용 경로는 기록의 `path_base`, `linked-repos.yaml` 의 `path_bases`, 서브모듈·연관 저장소 루트 순으로 찾는다. 이미 EP 로 분석된 기록은 회고 후보에서 빠지고, `scope` 가 리스트여도 멈추지 않는다. `wm_node relate --prune-invalid` 로 깨진 관계를 지우고, `validate` 는 경로 없이 실행할 수 있다(v0.18.2–v0.18.3).
 
-**범위 밖**: 다른 저장소의 WL 은 자동 커밋되지 않는다. 각 저장소에서 직접 커밋한다. 패치 변경(v0.17.x)은 [changelog](docs/changelog.md)에 있다.
+**범위 밖**: 다른 프로젝트에 복사된 훅 사본은 각 프로젝트에서 갱신한다. 패치 변경(v0.18.x)은 [changelog](docs/changelog.md)에 있다.
 
 ### 이전 마이너 버전
 
 | 버전 | 날짜 | 한 줄 요약 |
 |---|---|---|
+| v0.17 | 2026-11-29 | 워크플로 노드 전이를 그 노드가 속한 저장소의 worklog 에 기록하고, 주입도 그 저장소에서 한다 |
 | v0.16 | 2026-11-18 | work-memory 를 점진적으로 주입하고 TTL 정본으로 옮긴다(N-Triples 정본, SPARQL 질의, 타입별 metadata 명세) |
 | v0.15 | 2026-11-05 | 정본 index 를 TTL 하나로, 디렉터리를 별도 객체로 |
 | v0.14 | 2026-10-07 | TTL 컴파일 제거, optimizer 를 분석 도구로, 관측은 brief 중심 |

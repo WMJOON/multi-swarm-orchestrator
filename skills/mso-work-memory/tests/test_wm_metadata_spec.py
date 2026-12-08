@@ -87,6 +87,14 @@ def test_controlled_vocabulary_and_types_are_enforced_on_new_records():
     assert any("정수" in m for _, m in levels(entry("PT-1", "pattern", {"context": "c", "frequency": "many"})))
 
 
+def test_path_base_is_known_key_as_string_or_list():
+    # v0.18.3: optimizer 가 읽는 경로 기준. 명세에 있으므로 '명세에 없는 키' 경고가 나지 않는다
+    for value in ("04.modules/tok/ontology", ["04.modules/tok/ontology", "docs"]):
+        found = levels(entry("UD-1", "user-decision", {"rationale": "r", "path_base": value}))
+        assert not [m for _, m in found if "path_base" in m]
+    assert any(lvl == "error" and "path_base" in m for lvl, m in levels(entry("UD-1", "user-decision", {"rationale": "r", "path_base": ""})))
+
+
 def test_unknown_metadata_key_warns_never_errors():
     found = levels(entry("UD-1", "user-decision", {"rationale": "r", "path_missing_acknowledged": True}))
     assert ("warn", "metadata.path_missing_acknowledged 는 명세에 없는 키 (user-decision)") in found

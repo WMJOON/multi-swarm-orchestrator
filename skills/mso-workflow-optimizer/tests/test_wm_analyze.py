@@ -312,3 +312,106 @@ def test_list_valued_metadata_does_not_crash_and_matches_by_intersection(tmp_pat
     assert "workflow:hotspot:m" in ids(wa.analyze_workflow(entries, now=NOW))
     wa.analyze_quality(entries, now=NOW)
     assert wa.stats(entries, [])["open_issues"] == 3
+
+
+# ── v0.18.3: 경로 기준(path_base) ─────────────────────────────────────────
+
+def _common_folder_project(tmp_path):
+    """실제 재현 조건: 루트에 없는 최상위 폴더(schema)가 서브모듈 루트에도 있고, 기록의 경로는 그 아래 공통 폴더(ontology/) 기준이다."""
+    (tmp_path / "ontology").mkdir()
+    sub = tmp_path / "04.modules" / "tok-mod"
+    (sub / "schema").mkdir(parents=True)
+    (sub / "ontology" / "schema" / "entity").mkdir(parents=True)
+    (sub / "ontology" / "schema" / "entity" / "customer.ttl").write_text("x")
+    (sub / "other").mkdir()
+    (tmp_path / ".gitmodules").write_text('[submodule "tok-mod"]\n\tpath = 04.modules/tok-mod\n\turl = x\n')
+    return sub
+
+
+def _missing(found):
+    return next((p for p in found if p["id"] == "stale:missing-paths"), None)
+
+
+def test_stale_auto_base_resolves_paths_under_submodule_common_folder(tmp_path):
+    _common_folder_project(tmp_path)
+    rows = [entry("UD-0001", "user-decision", text="정본은 schema/entity/customer.ttl 이다"),
+            entry("UD-0002", "user-decision", text="정본은 schema/entity/gone.ttl 이다")]
+    found = wa.analyze_stale(wa.load_entries(write(tmp_path, rows))["entries"], now=NOW, project_root=tmp_path)
+    assert _missing(found)["evidence"] == ["UD-0002"]  # 공통 폴더 기준 경로는 오탐이 아니고, 진짜 사라진 경로는 여전히 보고
+
+
+def test_stale_auto_base_is_not_used_when_ambiguous(tmp_path):
+    sub = _common_folder_project(tmp_path)
+    (sub / "other" / "schema" / "entity").mkdir(parents=True)
+    (sub / "other" / "schema" / "entity" / "customer.ttl").write_text("x")  # 같은 경로가 1단계 폴더 두 곳에 있다
+    rows = [entry("UD-0001", "user-decision", text="정본은 schema/entity/customer.ttl 이다")]
+    found = wa.analyze_stale(wa.load_entries(write(tmp_path, rows))["entries"], now=NOW, project_root=tmp_path)
+    assert _missing(found)["evidence"] == ["UD-0001"]
+
+
+def test_stale_metadata_path_base_takes_precedence_over_auto(tmp_path):
+    _common_folder_project(tmp_path)
+    rows = [entry("UD-0001", "user-decision", text="schema/entity/customer.ttl", meta={"path_base": "04.modules/tok-mod/ontology"}),
+            entry("UD-0002", "user-decision", text="schema/entity/customer.ttl", meta={"path_base": ["04.modules/tok-mod/other"]}),
+            entry("UD-0003", "user-decision", text="schema/entity/gone.ttl", meta={"path_base": ["04.modules/tok-mod/ontology"]})]
+    found = wa.analyze_stale(wa.load_entries(write(tmp_path, rows))["entries"], now=NOW, project_root=tmp_path)
+    # UD-0001: 명시 기준에서 찾음 / UD-0002: 명시 기준이 있으면 자동 보조를 쓰지 않는다 / UD-0003: 진짜 없음
+    assert _missing(found)["evidence"] == ["UD-0002", "UD-0003"]
+
+
+def test_stale_path_bases_from_linked_repos_config(tmp_path):
+    sub = _common_folder_project(tmp_path)
+    (sub / "other" / "conf").mkdir(parents=True)
+    (sub / "conf").mkdir()
+    (sub / "other" / "conf" / "a.yaml").write_text("x")
+    reg = tmp_path / "agent-context" / "work-memory" / "linked-repos.yaml"
+    reg.parent.mkdir(parents=True)
+    reg.write_text("path_base_auto: false\npath_bases:\n  tok:\n    - 04.modules/tok-mod/other\n  '*': 04.modules/tok-mod/ontology\n")
+    rows = [entry("UD-0001", "user-decision", text="schema/entity/customer.ttl"),              # '*' 기본 기준
+            entry("UD-0002", "user-decision", text="conf/a.yaml", meta={"component": "tok"}),   # component 매핑
+            entry("UD-0003", "user-decision", text="conf/a.yaml"),                             # 매핑 없음 + 자동 끔
+            entry("UD-0004", "user-decision", text="schema/entity/gone.ttl")]
+    found = wa.analyze_stale(wa.load_entries(write(tmp_path, rows))["entries"], now=NOW, project_root=tmp_path)
+    assert _missing(found)["evidence"] == ["UD-0003", "UD-0004"]
+
+
+def test_quality_dangling_path_uses_same_path_base_rules(tmp_path):
+    _common_folder_project(tmp_path)
+    rows = [entry("UD-0001", "user-decision", rel=[{"type": "references", "target": "schema/entity/customer.ttl"}]),
+            entry("UD-0002", "user-decision", rel=[{"type": "references", "target": "schema/entity/customer.ttl"}],
+                  meta={"path_base": "04.modules/tok-mod/ontology"}),
+            entry("UD-0003", "user-decision", rel=[{"type": "references", "target": "schema/entity/gone.ttl"}])]
+    data = wa.load_entries(write(tmp_path, rows))
+    found = wa.analyze_quality(data["entries"], now=NOW, known_ids=set(data["known_ids"]), project_root=tmp_path)
+    dang = next(p for p in found if p["id"] == "quality:dangling-relations")
+    assert dang["evidence"] == ["UD-0003"]
+
+
+def test_path_base_round_trips_through_curated_nt_store(tmp_path):
+    """명세에 들어간 path_base 는 .nt 에서 wm:pathBase 로 저장된다. 다시 읽어도 키·값이 유지되고 stale 판정에 쓰인다."""
+    import sys as _sys
+    _sys.path.insert(0, str(Path(__file__).resolve().parents[2] / "mso-work-memory" / "scripts"))
+    import wm_store
+    sub = _common_folder_project(tmp_path)
+    (sub / "other" / "conf").mkdir(parents=True)
+    (sub / "other" / "conf" / "a.yaml").write_text("x")
+    (sub / "conf").mkdir()
+    wm = tmp_path / "agent-context" / "work-memory"
+    for eid, text, base in (("UD-000000000001", "schema/entity/customer.ttl", "04.modules/tok-mod/ontology"),
+                            ("UD-000000000002", "conf/a.yaml", ["04.modules/tok-mod/other", "04.modules/tok-mod/ontology"]),
+                            ("UD-000000000003", "schema/entity/gone.ttl", ["04.modules/tok-mod/ontology"])):
+        wm_store.append_entry(wm / "track-record" / "user-decision.nt", {
+            "id": eid, "type": "user-decision", "description": text, "content": text, "tags": [], "created_at": "2026-12-01T00:00:00Z",
+            "relations": [], "metadata": {"rationale": "r", "scope": ["repository"], "path_base": base}})
+    loaded = {e["id"]: e for e in wa.load_entries(wm)["entries"]}
+    assert loaded["UD-000000000001"]["metadata"]["path_base"] in ("04.modules/tok-mod/ontology", ["04.modules/tok-mod/ontology"])
+    assert sorted(wa._vals(loaded["UD-000000000002"]["metadata"]["path_base"])) == ["04.modules/tok-mod/ontology", "04.modules/tok-mod/other"]
+    found = wa.analyze_stale(list(loaded.values()), now=NOW, project_root=tmp_path)
+    assert _missing(found)["evidence"] == ["UD-000000000003"]
+
+
+def test_declared_but_missing_path_base_still_disables_auto(tmp_path):
+    _common_folder_project(tmp_path)
+    rows = [entry("UD-0001", "user-decision", text="schema/entity/customer.ttl", meta={"path_base": "04.modules/tok-mod/no-such-dir"})]
+    found = wa.analyze_stale(wa.load_entries(write(tmp_path, rows))["entries"], now=NOW, project_root=tmp_path)
+    assert _missing(found)["evidence"] == ["UD-0001"]  # 선언이 틀렸으면 추측으로 덮지 않고 보고한다

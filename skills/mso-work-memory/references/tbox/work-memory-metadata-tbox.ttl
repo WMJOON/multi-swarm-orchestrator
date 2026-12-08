@@ -85,6 +85,7 @@ wm:inModule a owl:ObjectProperty ; rdfs:domain wm:Entry ; rdfs:range wm:Module .
 wm:needsReview a owl:DatatypeProperty ; rdfs:domain wm:Entry ; rdfs:range xsd:boolean .
 wm:option a owl:ObjectProperty ; rdfs:domain wm:Entry ; rdfs:range wm:Option .
 wm:participant a owl:ObjectProperty ; rdfs:domain wm:Entry ; rdfs:range wm:Agent .
+wm:pathBase a owl:DatatypeProperty ; rdfs:domain wm:Entry ; rdfs:range xsd:string .
 wm:patternContext a owl:DatatypeProperty ; rdfs:domain wm:Entry ; rdfs:range xsd:string .
 wm:prevention a owl:DatatypeProperty ; rdfs:domain wm:Entry ; rdfs:range xsd:string .
 wm:principleStatus a owl:ObjectProperty ; rdfs:domain wm:Entry ; rdfs:range wm:PrincipleStatus .

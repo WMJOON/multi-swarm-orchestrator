@@ -366,7 +366,20 @@ def analyze_workflow(entries: list[dict[str, Any]], *, now: dt.datetime, thresho
 
 # ── 3. 낡은 결정·교훈 ───────────────────────────────────────────────────
 
-def _linked_roots(project_root: Path) -> list[Path]:
+def _registry(project_root: Path) -> dict[str, Any]:
+    """linked-repos.yaml(프로젝트별 연관 저장소 등록부)을 읽는다. 없거나 깨졌으면 빈 dict."""
+    reg = project_root / "agent-context" / "work-memory" / "linked-repos.yaml"
+    if not reg.is_file():
+        return {}
+    try:
+        import yaml  # type: ignore
+        cfg = yaml.safe_load(reg.read_text(encoding="utf-8")) or {}
+    except Exception:  # noqa: BLE001
+        return {}
+    return cfg if isinstance(cfg, dict) else {}
+
+
+def _linked_roots(project_root: Path, cfg: dict[str, Any] | None = None) -> list[Path]:
     """경로 탐색에 쓸 하위 저장소 루트: .gitmodules 의 서브모듈과 linked-repos.yaml 의 저장소.
     기록이 서브모듈 기준 상대경로(예: ontology/x.ttl)를 인용하는 경우가 있어 프로젝트 루트만 보면 오탐이 난다."""
     import configparser
@@ -379,17 +392,11 @@ def _linked_roots(project_root: Path) -> list[Path]:
             roots += [project_root / cp.get(sec, "path") for sec in cp.sections() if cp.has_option(sec, "path")]
         except Exception:  # noqa: BLE001
             pass
-    reg = project_root / "agent-context" / "work-memory" / "linked-repos.yaml"
-    if reg.is_file():
-        try:
-            import yaml  # type: ignore
-            cfg = yaml.safe_load(reg.read_text(encoding="utf-8")) or {}
-        except Exception:  # noqa: BLE001
-            cfg = {}
-        for item in (cfg.get("linked_repos") or []) if isinstance(cfg, dict) else []:
-            if isinstance(item, dict) and item.get("path"):
-                raw = Path(str(item["path"])).expanduser()
-                roots.append(raw if raw.is_absolute() else project_root / raw)
+    cfg = _registry(project_root) if cfg is None else cfg
+    for item in (cfg.get("linked_repos") or []):
+        if isinstance(item, dict) and item.get("path"):
+            raw = Path(str(item["path"])).expanduser()
+            roots.append(raw if raw.is_absolute() else project_root / raw)
     seen: list[Path] = []
     for r in roots:
         if r.is_dir() and r not in seen:
@@ -397,15 +404,66 @@ def _linked_roots(project_root: Path) -> list[Path]:
     return seen
 
 
-def _entry_roots(entry: dict[str, Any], project_root: Path, linked: list[Path]) -> list[Path]:
-    """프로젝트 루트 + 기록의 component/module 힌트(그 이름의 하위 저장소·디렉터리를 앞에) + 연관 저장소 루트."""
-    hints = _vals(entry["metadata"].get("component")) | _vals(entry["metadata"].get("module")) | _vals(entry.get("component"))
+def _hints(entry: dict[str, Any]) -> set[str]:
+    return _vals(entry["metadata"].get("component")) | _vals(entry["metadata"].get("module")) | _vals(entry.get("component"))
+
+
+def _explicit_bases(entry: dict[str, Any], project_root: Path, cfg: dict[str, Any]) -> tuple[list[Path], bool]:
+    """명시된 경로 기준(path_base). 순서: 기록의 metadata.path_base → linked-repos.yaml path_bases[component] → path_bases["*"].
+    모두 프로젝트 루트 기준 상대경로(절대경로·~ 도 허용). (실제 디렉터리 목록, 선언 여부) — 없는 디렉터리를 선언해도 선언으로 본다."""
+    mapping = cfg.get("path_bases") if isinstance(cfg.get("path_bases"), dict) else {}
+    ordered: list[str] = sorted(_vals(entry["metadata"].get("path_base")))
+    for h in sorted(_hints(entry)):
+        ordered += sorted(_vals(mapping.get(h)))
+    ordered += sorted(_vals(mapping.get("*")))
+    out: list[Path] = []
+    for raw in ordered:
+        p = Path(raw).expanduser()
+        p = p if p.is_absolute() else project_root / p
+        if p.is_dir() and p not in out:
+            out.append(p)
+    return out, bool(ordered)
+
+
+def _entry_roots(entry: dict[str, Any], project_root: Path, linked: list[Path], cfg: dict[str, Any] | None = None) -> tuple[list[Path], bool]:
+    """(탐색 루트, 자동 보조 허용 여부).
+    루트 = 명시 path_base(먼저) + 프로젝트 루트 + component/module 힌트(같은 이름의 하위 저장소·디렉터리) + 연관 저장소 루트.
+    명시 path_base 를 하나라도 선언했으면(디렉터리가 없어도) 자동 보조를 쓰지 않는다(명시가 추측보다 우선)."""
+    cfg = cfg or {}
+    bases, declared = _explicit_bases(entry, project_root, cfg)
+    hints = _hints(entry)
     hinted = [r for r in linked if r.name in hints]
     for h in sorted(hints):
         cand = project_root / h
         if "/" in h and cand.is_dir() and cand not in hinted:
             hinted.append(cand)
-    return [project_root] + hinted + [r for r in linked if r not in hinted]
+    roots: list[Path] = []
+    for r in bases + [project_root] + hinted + [r for r in linked if r not in hinted]:
+        if r not in roots:
+            roots.append(r)
+    auto = not declared and cfg.get("path_base_auto", True) is not False
+    return roots, auto
+
+
+def _auto_base(raw: str, linked: list[Path], cache: dict[Path, list[Path]]) -> Path | None:
+    """자동 보조: 연관·서브모듈 루트 **바로 아래 1단계** 폴더 중 raw 전체 경로가 실제로 있는 곳.
+    모든 루트를 통틀어 그런 폴더가 정확히 하나일 때만 인정한다(둘 이상이면 모호하므로 판정하지 않는다).
+    프로젝트 루트의 하위 폴더는 보지 않는다(스냅샷·복사본 폴더가 많아 진짜 사라진 경로를 가릴 수 있다)."""
+    hits: list[Path] = []
+    for root in linked:
+        if root not in cache:
+            try:
+                cache[root] = sorted(c for c in root.iterdir() if c.is_dir() and not c.name.startswith("."))
+            except OSError:
+                cache[root] = []
+        hits += [c for c in cache[root] if (c / raw).exists()]
+    return hits[0] if len(hits) == 1 else None
+
+
+def _path_exists(raw: str, roots: list[Path], auto: bool, linked: list[Path], cache: dict[Path, list[Path]]) -> bool:
+    if any((r / raw).exists() for r in roots):
+        return True
+    return auto and _auto_base(raw, linked, cache) is not None
 
 
 def analyze_stale(entries: list[dict[str, Any]], *, now: dt.datetime, project_root: Path | None, stale_days: int = 30) -> list[dict[str, Any]]:
@@ -416,14 +474,16 @@ def analyze_stale(entries: list[dict[str, Any]], *, now: dt.datetime, project_ro
     # (a) 결정이 인용한 경로가 사라졌다
     if project_root is not None:
         gone: dict[str, list[str]] = defaultdict(list)
-        linked_roots = _linked_roots(project_root)
+        cfg = _registry(project_root)
+        linked_roots = _linked_roots(project_root, cfg)
+        auto_cache: dict[Path, list[Path]] = {}
         for e in decisions + by.get("principle", []) + by.get("pattern", []):
             if e.get("metadata", {}).get("path_missing_acknowledged"):
                 continue  # 원본 부재를 사용자가 확인하고 옛 경로를 그대로 둔 entry 는 다시 묻지 않는다
             moved = e.get("metadata", {}).get("moved_paths")
             moved = moved if isinstance(moved, dict) else {}
             verified = bool(e.get("metadata", {}).get("moved_paths_verified"))
-            roots = _entry_roots(e, project_root, linked_roots)
+            roots, auto = _entry_roots(e, project_root, linked_roots, cfg)
             for raw in PATH_RE.findall(_text_of(e)):
                 if raw.startswith(("http", "www.")) or "://" in raw or raw.startswith("agent-context/work-memory"):
                     continue
@@ -432,7 +492,7 @@ def analyze_stale(entries: list[dict[str, Any]], *, now: dt.datetime, project_ro
                 top = raw.split("/", 1)[0]
                 if not any((r / top).is_dir() for r in roots):
                     continue  # 어느 루트에도 최상위 디렉터리가 없으면 외부 경로(다른 스킬·모델 ID 등)일 가능성이 커서 제외한다
-                if not any((r / raw).exists() for r in roots):
+                if not _path_exists(raw, roots, auto, linked_roots, auto_cache):
                     if raw in moved and (verified or any((r / str(moved[raw])).exists() for r in roots)):
                         continue  # 이동이 기록됨: 검증 표시를 믿거나, 새 경로가 실제로 있으면 통과
                     gone[e["id"]].append(raw)
@@ -513,12 +573,14 @@ def analyze_stale(entries: list[dict[str, Any]], *, now: dt.datetime, project_ro
 _ID_RE = re.compile(r"^[A-Z]{2,4}-")
 
 
-def _is_dangling(target: str, known: set[str], project_root: Path | None, extra_roots: list[Path] | None = None) -> bool:
-    """id 형태(AD-0005, WL-…)는 known 에 있어야 하고, 경로 형태는 프로젝트 루트에 있어야 한다. 판정 불가면 끊긴 것으로 보지 않는다."""
+def _is_dangling(target: str, known: set[str], project_root: Path | None, extra_roots: list[Path] | None = None,
+                 auto: bool = False, linked: list[Path] | None = None, cache: dict[Path, list[Path]] | None = None) -> bool:
+    """id 형태(AD-0005, WL-…)는 known 에 있어야 하고, 경로 형태는 탐색 루트(analyze_stale 과 같은 규칙)에 있어야 한다. 판정 불가면 끊긴 것으로 보지 않는다."""
     if _ID_RE.match(target):
         return target not in known
     if "/" in target and project_root is not None:
-        return not any((r / target).exists() for r in [project_root, *(extra_roots or [])])
+        roots = [project_root, *[r for r in (extra_roots or []) if r != project_root]]
+        return not _path_exists(target, roots, auto, linked or [], cache if cache is not None else {})
     return False
 
 
@@ -534,8 +596,14 @@ def analyze_quality(entries: list[dict[str, Any]], *, now: dt.datetime, stale_da
         out.append(_proposal("quality", "duplicate-ids", "high", f"중복 id {len(dup)}개", "같은 id 가 둘 이상이면 relations 가 어느 entry 를 가리키는지 모호하다.",
                              "한쪽의 id 를 새 번호로 바꾸고 이를 가리키는 relations 를 갱신한다.", dup))
 
-    extra_roots = _linked_roots(project_root) if project_root is not None else []
-    dangling = [(e["id"], r["target"]) for e in entries for r in e["relations"] if r.get("target") and _is_dangling(r["target"], known, project_root, extra_roots)]
+    cfg = _registry(project_root) if project_root is not None else {}
+    linked_roots = _linked_roots(project_root, cfg) if project_root is not None else []
+    auto_cache: dict[Path, list[Path]] = {}
+    dangling = []
+    for e in entries:
+        roots, auto = _entry_roots(e, project_root, linked_roots, cfg) if project_root is not None else ([], False)
+        dangling += [(e["id"], r["target"]) for r in e["relations"]
+                     if r.get("target") and _is_dangling(r["target"], known, project_root, roots, auto, linked_roots, auto_cache)]
     if dangling:
         out.append(_proposal("quality", "dangling-relations", "high", f"존재하지 않는 entry 를 가리키는 관계 {len(dangling)}건", "끊긴 edge 는 그래프 traversal 에서 조용히 사라진다.",
                              "대상 id 의 오타를 고치거나 entry 를 만든다. 삭제된 entry 라면 관계를 제거한다.", [a for a, _ in dangling], pairs=[{"from": a, "to": b} for a, b in dangling[:15]]))
