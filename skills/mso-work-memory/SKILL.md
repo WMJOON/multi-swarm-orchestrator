@@ -21,7 +21,7 @@ description: >
       camelCase hooks.json(PostToolUse/Stop/PreInvocation) 을 기존 snake_case
       훅 계약으로 변환한다 (등록은 mso-repository-setup 담당).
 metadata:
-  version: "0.17.3"
+  version: "0.17.4"
 ---
 
 # MSO Work Memory
@@ -276,8 +276,8 @@ python wm_context.py show UD-0012
 # 옛 title/text 기록을 description/content 로 이행 (기본 dry-run, --apply 로 실제 전환)
 python wm_migrate_fields.py [--apply] [--root <work-memory 경로> ...]
 
-# 검증 (단일 파일 또는 디렉토리 전체)
-python wm_node.py validate <path>
+# 검증 (단일 파일 또는 디렉토리 전체, 생략 시 WORKMEM_DIR → ./agent-context/work-memory)
+python wm_node.py validate [path]
 
 # TTL projection 생성 + SHACL 검증
 python wm_to_ttl.py project agent-context/work-memory
@@ -292,6 +292,8 @@ python wm_node.py graph <id> [--depth 3] [--direction in|out|both]
 # 기존 entry 에 relation 추가 — target 이 나중에 생기는 엣지 확정용
 python wm_node.py relate AR-0002 followed-by UD-0015
 python wm_node.py relate UD-0015 verified-in RN-0003
+python wm_node.py relate UD-0015 supersedes "" --remove   # 빈/누락 target 관계 제거
+python wm_node.py relate UD-0015 --prune-invalid          # 빈 target·모르는 type·깨진 관계 일괄 제거
 
 # 통계
 python wm_node.py stats

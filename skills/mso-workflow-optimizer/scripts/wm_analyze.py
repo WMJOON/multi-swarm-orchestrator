@@ -32,7 +32,8 @@ PREFIX_TYPE = {
     "TS": "trouble-shooting", "RN": "release-note", "EP": "episode", "PT": "pattern", "PR": "principle",
 }
 RECORD_DIRS = ("track-record", "insight-record", "release-record")
-ID_RE = re.compile(r"\b(IN|AD|UD|AR|TS|RN|EP|PT|PR)-\d{4,}\b")
+# 옛 십진 id(UD-0012)와 v0.16.0 hex 밀리초 id(UD-019a3c5e4f21)를 모두 잡는다.
+ID_RE = re.compile(r"\b(?:IN|AD|UD|AR|TS|RN|EP|PT|PR)-[0-9a-f]{4,}\b")
 PATH_RE = re.compile(r"(?<![\w./-])((?:[\w.-]+/)+[\w.-]+\.[A-Za-z0-9]{1,8})(?![\w/]|\.[A-Za-z0-9])")
 GENERIC_TAGS = {"auditlog", "bash", "agent", "ontology", "law", "gap", "modeling"}
 SEVERITY_VOCAB = {"minor", "major", "critical"}  # schema(metadata-spec.yaml)와 같은 정본 어휘
@@ -136,6 +137,19 @@ def _out_edges(entry: dict[str, Any], *types: str) -> list[str]:
     return [r["target"] for r in entry["relations"] if r.get("type") in types and r.get("target")]
 
 
+def _vals(value: Any) -> set[str]:
+    """metadata 값(문자열·리스트·None)을 문자열 집합으로 정규화한다. scope 처럼 리스트로 저장된 값도 교집합으로 판정하게 한다."""
+    if value is None or value == "":
+        return set()
+    if isinstance(value, (list, tuple, set)):
+        return {str(v) for v in value if v not in (None, "")}
+    return {str(value)}
+
+
+def _meta_in(entry: dict[str, Any], key: str, allowed: set[str]) -> bool:
+    return bool(_vals(entry["metadata"].get(key)) & allowed)
+
+
 def _text_of(entry: dict[str, Any]) -> str:
     meta = entry["metadata"]
     parts = [entry.get("description") or entry.get("title", ""), entry.get("content") or entry.get("text", "")]
@@ -227,6 +241,12 @@ def analyze_promotion(entries: list[dict[str, Any]], *, now: dt.datetime, thresh
             elif isinstance(value, str):
                 covered.update(ID_RE.findall(value))
         covered.update(m.group(0) for m in ID_RE.finditer(_text_of(entry)))
+    # 관계는 출발 기록 쪽에 달리는 경우가 많다(IN ──analyzed-in──> EP). 회고 기록을 가리키는 출발 기록도 이미 회고된 것으로 본다.
+    retro_ids = {e["id"] for e in by.get("episode", []) + by.get("pattern", []) + by.get("principle", [])}
+    for entry in entries:
+        if any(t in retro_ids or str(t).split("-")[0] in {"EP", "PT", "PR"}
+               for t in _out_edges(entry, "analyzed-in", "generalized-in", "shows-pattern", "crystallized-in")):
+            covered.add(entry["id"])
     out: list[dict[str, Any]] = []
 
     # (a) 아직 회고되지 않은 TS/IN 군집 → EP 후보
@@ -247,6 +267,7 @@ def analyze_promotion(entries: list[dict[str, Any]], *, now: dt.datetime, thresh
 
     # (b) 비슷한 EP 군 → PT 후보
     covered_by_pt = {t for p in by.get("pattern", []) for t in _out_edges(p, "references", "generalized-in")}
+    covered_by_pt |= {e["id"] for e in by.get("episode", []) if _out_edges(e, "generalized-in", "shows-pattern")}
     for p in by.get("pattern", []):
         value = p["metadata"].get("instances")
         if isinstance(value, list):
@@ -308,9 +329,9 @@ def analyze_workflow(entries: list[dict[str, Any]], *, now: dt.datetime, thresho
             continue  # 모듈 미지정은 핫스팟이 아니라 기록 품질 문제(quality:module-missing)
         module = _norm_tag(str(e["metadata"].get("component") or e["metadata"]["module"]))  # korean_tax / korean-tax 표기 차이를 합친다
         modules[module]["all"].append(e["id"])
-        if e["metadata"].get("status") in {"open", "fixing", "partially-resolved"}:
+        if _meta_in(e, "status", {"open", "fixing", "partially-resolved"}):
             modules[module]["open"].append(e["id"])
-            if str(e["metadata"].get("severity")) in {"high", "major"}:
+            if _meta_in(e, "severity", {"high", "major"}):
                 modules[module]["high"].append(e["id"])
     for module, info in modules.items():
         if len(info["open"]) >= 5 or (len(info["open"]) >= 3 and len(info["high"]) >= 3):
@@ -324,7 +345,7 @@ def analyze_workflow(entries: list[dict[str, Any]], *, now: dt.datetime, thresho
 
     # (c) 되돌림: 같은 모듈에서 issue 가 resolve 된 뒤 다시 열림(같은 제목 유사) → 검증 누락 신호
     resolved = {e["id"]: _text_of(e) for e in by.get("issue-note", []) if e["metadata"].get("status") == "resolved"}
-    reopened = {e["id"]: _text_of(e) for e in by.get("issue-note", []) if e["metadata"].get("status") in {"open", "fixing"}}
+    reopened = {e["id"]: _text_of(e) for e in by.get("issue-note", []) if _meta_in(e, "status", {"open", "fixing"})}
     if resolved and reopened:
         vectors = _vectors({**{f"r:{k}": v for k, v in resolved.items()}, **{f"o:{k}": v for k, v in reopened.items()}})
         pairs = []
@@ -345,6 +366,48 @@ def analyze_workflow(entries: list[dict[str, Any]], *, now: dt.datetime, thresho
 
 # ── 3. 낡은 결정·교훈 ───────────────────────────────────────────────────
 
+def _linked_roots(project_root: Path) -> list[Path]:
+    """경로 탐색에 쓸 하위 저장소 루트: .gitmodules 의 서브모듈과 linked-repos.yaml 의 저장소.
+    기록이 서브모듈 기준 상대경로(예: ontology/x.ttl)를 인용하는 경우가 있어 프로젝트 루트만 보면 오탐이 난다."""
+    import configparser
+    roots: list[Path] = []
+    gm = project_root / ".gitmodules"
+    if gm.is_file():
+        cp = configparser.RawConfigParser()
+        try:
+            cp.read(gm, encoding="utf-8")
+            roots += [project_root / cp.get(sec, "path") for sec in cp.sections() if cp.has_option(sec, "path")]
+        except Exception:  # noqa: BLE001
+            pass
+    reg = project_root / "agent-context" / "work-memory" / "linked-repos.yaml"
+    if reg.is_file():
+        try:
+            import yaml  # type: ignore
+            cfg = yaml.safe_load(reg.read_text(encoding="utf-8")) or {}
+        except Exception:  # noqa: BLE001
+            cfg = {}
+        for item in (cfg.get("linked_repos") or []) if isinstance(cfg, dict) else []:
+            if isinstance(item, dict) and item.get("path"):
+                raw = Path(str(item["path"])).expanduser()
+                roots.append(raw if raw.is_absolute() else project_root / raw)
+    seen: list[Path] = []
+    for r in roots:
+        if r.is_dir() and r not in seen:
+            seen.append(r)
+    return seen
+
+
+def _entry_roots(entry: dict[str, Any], project_root: Path, linked: list[Path]) -> list[Path]:
+    """프로젝트 루트 + 기록의 component/module 힌트(그 이름의 하위 저장소·디렉터리를 앞에) + 연관 저장소 루트."""
+    hints = _vals(entry["metadata"].get("component")) | _vals(entry["metadata"].get("module")) | _vals(entry.get("component"))
+    hinted = [r for r in linked if r.name in hints]
+    for h in sorted(hints):
+        cand = project_root / h
+        if "/" in h and cand.is_dir() and cand not in hinted:
+            hinted.append(cand)
+    return [project_root] + hinted + [r for r in linked if r not in hinted]
+
+
 def analyze_stale(entries: list[dict[str, Any]], *, now: dt.datetime, project_root: Path | None, stale_days: int = 30) -> list[dict[str, Any]]:
     by = _by_type(entries)
     out: list[dict[str, Any]] = []
@@ -353,21 +416,24 @@ def analyze_stale(entries: list[dict[str, Any]], *, now: dt.datetime, project_ro
     # (a) 결정이 인용한 경로가 사라졌다
     if project_root is not None:
         gone: dict[str, list[str]] = defaultdict(list)
+        linked_roots = _linked_roots(project_root)
         for e in decisions + by.get("principle", []) + by.get("pattern", []):
             if e.get("metadata", {}).get("path_missing_acknowledged"):
                 continue  # 원본 부재를 사용자가 확인하고 옛 경로를 그대로 둔 entry 는 다시 묻지 않는다
             moved = e.get("metadata", {}).get("moved_paths")
             moved = moved if isinstance(moved, dict) else {}
             verified = bool(e.get("metadata", {}).get("moved_paths_verified"))
+            roots = _entry_roots(e, project_root, linked_roots)
             for raw in PATH_RE.findall(_text_of(e)):
                 if raw.startswith(("http", "www.")) or "://" in raw or raw.startswith("agent-context/work-memory"):
                     continue
                 if any(ch in raw for ch in "*{}<>$") or raw.count("/") < 1:
                     continue
-                if not (project_root / raw.split("/", 1)[0]).is_dir():
-                    continue  # 최상위 디렉터리가 없으면 외부 경로(다른 스킬·모델 ID 등)일 가능성이 커서 제외한다
-                if not (project_root / raw).exists():
-                    if raw in moved and (verified or (project_root / str(moved[raw])).exists()):
+                top = raw.split("/", 1)[0]
+                if not any((r / top).is_dir() for r in roots):
+                    continue  # 어느 루트에도 최상위 디렉터리가 없으면 외부 경로(다른 스킬·모델 ID 등)일 가능성이 커서 제외한다
+                if not any((r / raw).exists() for r in roots):
+                    if raw in moved and (verified or any((r / str(moved[raw])).exists() for r in roots)):
                         continue  # 이동이 기록됨: 검증 표시를 믿거나, 새 경로가 실제로 있으면 통과
                     gone[e["id"]].append(raw)
         if gone:
@@ -385,7 +451,7 @@ def analyze_stale(entries: list[dict[str, Any]], *, now: dt.datetime, project_ro
         latest = releases[-1]
         checked = {e["id"] for e in entries if latest["id"] in _out_edges(e, "verified-in", "invalidated-by")}
         stale_ud = [e for e in by.get("user-decision", [])
-                    if (e["metadata"].get("scope") in {"structural", "policy"} or "structural" in e.get("tags", []))
+                    if (_meta_in(e, "scope", {"structural", "policy"}) or "structural" in _vals(e.get("scope")) or "structural" in (e.get("tags") or []))
                     and e.get("created_at", "") < latest.get("created_at", "") and e["id"] not in checked]
         if stale_ud:
             out.append(_proposal(
@@ -447,12 +513,12 @@ def analyze_stale(entries: list[dict[str, Any]], *, now: dt.datetime, project_ro
 _ID_RE = re.compile(r"^[A-Z]{2,4}-")
 
 
-def _is_dangling(target: str, known: set[str], project_root: Path | None) -> bool:
+def _is_dangling(target: str, known: set[str], project_root: Path | None, extra_roots: list[Path] | None = None) -> bool:
     """id 형태(AD-0005, WL-…)는 known 에 있어야 하고, 경로 형태는 프로젝트 루트에 있어야 한다. 판정 불가면 끊긴 것으로 보지 않는다."""
     if _ID_RE.match(target):
         return target not in known
     if "/" in target and project_root is not None:
-        return not (project_root / target).exists()
+        return not any((r / target).exists() for r in [project_root, *(extra_roots or [])])
     return False
 
 
@@ -468,7 +534,8 @@ def analyze_quality(entries: list[dict[str, Any]], *, now: dt.datetime, stale_da
         out.append(_proposal("quality", "duplicate-ids", "high", f"중복 id {len(dup)}개", "같은 id 가 둘 이상이면 relations 가 어느 entry 를 가리키는지 모호하다.",
                              "한쪽의 id 를 새 번호로 바꾸고 이를 가리키는 relations 를 갱신한다.", dup))
 
-    dangling = [(e["id"], r["target"]) for e in entries for r in e["relations"] if r.get("target") and _is_dangling(r["target"], known, project_root)]
+    extra_roots = _linked_roots(project_root) if project_root is not None else []
+    dangling = [(e["id"], r["target"]) for e in entries for r in e["relations"] if r.get("target") and _is_dangling(r["target"], known, project_root, extra_roots)]
     if dangling:
         out.append(_proposal("quality", "dangling-relations", "high", f"존재하지 않는 entry 를 가리키는 관계 {len(dangling)}건", "끊긴 edge 는 그래프 traversal 에서 조용히 사라진다.",
                              "대상 id 의 오타를 고치거나 entry 를 만든다. 삭제된 entry 라면 관계를 제거한다.", [a for a, _ in dangling], pairs=[{"from": a, "to": b} for a, b in dangling[:15]]))
@@ -498,7 +565,7 @@ def analyze_quality(entries: list[dict[str, Any]], *, now: dt.datetime, stale_da
     stuck = []
     for e in issues:
         linked = e["id"] in resolved_targets or bool(_out_edges(e, "resolved-by"))
-        if linked and e["metadata"].get("status") in {"open", "fixing"}:
+        if linked and _meta_in(e, "status", {"open", "fixing"}):
             stuck.append(e["id"])
     if stuck:
         out.append(_proposal("quality", "open-but-resolved", "medium", f"해결 TS 가 연결됐는데 status 가 open/fixing 인 issue {len(stuck)}건", "TS 가 연결됐다면 issue 도 닫혔어야 한다. 집계에 유령 이슈가 남는다.",
@@ -539,7 +606,7 @@ def analyze_quality(entries: list[dict[str, Any]], *, now: dt.datetime, stale_da
 
 def stats(entries: list[dict[str, Any]], broken: list[str]) -> dict[str, Any]:
     by = _by_type(entries)
-    open_issues = [e for e in by.get("issue-note", []) if e["metadata"].get("status") in {"open", "fixing", "partially-resolved"}]
+    open_issues = [e for e in by.get("issue-note", []) if _meta_in(e, "status", {"open", "fixing", "partially-resolved"})]
     return {"entries": len(entries), "by_type": {k: len(v) for k, v in sorted(by.items())}, "open_issues": len(open_issues), "broken_lines": broken}
 
 

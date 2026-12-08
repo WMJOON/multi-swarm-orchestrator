@@ -5,7 +5,7 @@ wm_node.py — Work Memory CLI
 사용법:
   wm_node.py new <type> --description "..." [--content "..."] [--node NODE] --scope S [--component C] [--tags a,b] [--related ID:rel-type]
   wm_node.py edit <id> [--description D] [--content C] [--scope S ...] [--meta k=v ...]   # 기존 기록을 제자리에서 고친다
-  wm_node.py validate <path>                # 단일 파일 또는 디렉토리 트리
+  wm_node.py validate [path]                # 단일 파일 또는 디렉토리 트리 (생략 시 WORKMEM_DIR)
   wm_node.py search "<query>" [--type T] [--tag X] [--limit 10]
   wm_node.py graph <id> [--depth 3] [--direction in|out|both]
   wm_node.py stats
@@ -470,10 +470,29 @@ def cmd_relate(args):
     (중복 entry 를 append 하면 reader 의 first-seen-wins dedup 이 옛 줄을
     돌려주므로 애초에 동작하지 않는다.)
     """
+    if args.prune_invalid:
+        # 빈/누락 target, 모르는 관계 종류, 형식이 깨진 관계를 한 번에 지운다(validate [REL] 오류 정리용).
+        src, line_num, entry = _locate_for_write(args.source, "source entry")
+        relations = entry.get("relations") or []
+        def _valid(r):
+            return (isinstance(r, dict) and r.get("type") in ALLOWED_RELATIONS
+                    and isinstance(r.get("target"), str) and r["target"].strip() != "")
+        kept = [r for r in relations if _valid(r)]
+        if len(kept) == len(relations):
+            print(f"변경 없음: {args.source} 에 무효 관계가 없음")
+            return 0
+        entry["relations"] = kept
+        _save_entry(src, line_num, entry)
+        print(f"✓ 무효 관계 {len(relations) - len(kept)}건 제거: {args.source}  ({src.name}:{line_num})")
+        return 0
+    if not args.type:
+        sys.exit("[ERROR] relate <source> <type> <target> 가 필요하다 (무효 관계 정리는 --prune-invalid)")
     if args.remove:
         src, line_num, entry = _locate_for_write(args.source, "source entry")
         relations = entry.get("relations") or []
-        kept = [r for r in relations if not (r.get("type") == args.type and r.get("target") == args.target)]
+        want = (args.target or "").strip()
+        # target 을 비우거나 생략하면 빈/누락 target 관계(같은 type)를 지운다.
+        kept = [r for r in relations if not (r.get("type") == args.type and (str(r.get("target") or "").strip() == want))]
         if len(kept) == len(relations):
             print(f"변경 없음: {args.source} ──{args.type}──> {args.target} 관계가 없음")
             return 0
@@ -481,6 +500,8 @@ def cmd_relate(args):
         _save_entry(src, line_num, entry)
         print(f"✓ 제거: {args.source} ──{args.type}──> {args.target}  ({src.name}:{line_num})")
         return 0
+    if args.target is None or not str(args.target).strip():
+        sys.exit("[ERROR] target 이 비었다: 빈 관계는 저장하지 않는다")
     if args.type not in ALLOWED_RELATIONS:
         # 모르는 관계 종류는 저장하지 않는다. 저장하면 validate 가 [REL] 오류를 내고, 지울 방법이 없어 정본에 남는다.
         hint = ""
@@ -605,9 +626,9 @@ def cmd_edit(args):
 
 
 def cmd_validate(args):
-    target = Path(args.path).resolve()
+    target = Path(args.path).resolve() if args.path else workmem_root()
     if not target.exists():
-        sys.exit(f"[ERROR] 경로 없음: {args.path}")
+        sys.exit(f"[ERROR] 경로 없음: {args.path or target}")
 
     issues = []
     warnings = []
@@ -893,10 +914,12 @@ def main():
 
     p_rel = sub.add_parser("relate", help="기존 entry 에 relation 추가 (AR→UD, IN→TS, *→RN 등)")
     p_rel.add_argument("source", help="relation 을 붙일 entry id")
-    p_rel.add_argument("type", help=f"relation type ({', '.join(sorted(ALLOWED_RELATIONS))})")
-    p_rel.add_argument("target", help="대상 entry id")
+    p_rel.add_argument("type", nargs="?", help=f"relation type ({', '.join(sorted(ALLOWED_RELATIONS))})")
+    p_rel.add_argument("target", nargs="?", help="대상 entry id (--remove 에서 생략하거나 \"\" 를 주면 빈 target 관계를 지운다)")
     p_rel.add_argument("--remove", action="store_true",
                        help="이 relation 을 지운다(잘못 단 관계 정정). 모르는 type 으로 저장된 옛 관계도 지울 수 있게 type 검사 전에 처리한다")
+    p_rel.add_argument("--prune-invalid", dest="prune_invalid", action="store_true",
+                       help="빈/누락 target·모르는 type·형식이 깨진 관계를 모두 지운다 (type/target 불필요)")
     p_rel.set_defaults(func=cmd_relate)
 
     p_edit = sub.add_parser("edit", help="기존 기록의 description/content/tags/scope/metadata 를 제자리에서 고친다")
@@ -922,7 +945,7 @@ def main():
     p_map.set_defaults(func=cmd_map_node)
 
     p_val = sub.add_parser("validate", help="단일 파일 또는 디렉토리 검증")
-    p_val.add_argument("path", help="파일 또는 디렉토리")
+    p_val.add_argument("path", nargs="?", help="파일 또는 디렉토리 (생략 시 WORKMEM_DIR, 없으면 ./agent-context/work-memory)")
     p_val.set_defaults(func=cmd_validate)
 
     p_search = sub.add_parser("search", help="zvec 시맨틱 검색")

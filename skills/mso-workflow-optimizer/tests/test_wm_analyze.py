@@ -244,3 +244,71 @@ def test_optimizer_loads_curated_nt_records_via_wm_store(tmp_path):
     loaded = wa.load_entries(wm)
     assert [e["id"] for e in loaded["entries"]] == ["IN-000000000001"] and loaded["broken_lines"] == []
     assert "IN-000000000001" in loaded["known_ids"]
+
+
+# ── v0.18.2 회귀 시험 (가상 픽스처) ──────────────────────────────────────
+
+def _submodule_project(tmp_path):
+    (tmp_path / "ontology").mkdir()  # 루트에도 같은 최상위 디렉터리가 있어야 옛 코드가 오탐했다(실제 재현 조건)
+    sub = tmp_path / "04.modules" / "tok-mod"
+    (sub / "ontology" / "semantic").mkdir(parents=True)
+    (sub / "ontology" / "semantic" / "alive.ttl").write_text("x")
+    (tmp_path / ".gitmodules").write_text('[submodule "tok-mod"]\n\tpath = 04.modules/tok-mod\n\turl = x\n')
+    return sub
+
+
+def test_stale_resolves_paths_relative_to_submodule_root(tmp_path):
+    _submodule_project(tmp_path)
+    rows = [entry("UD-0001", "user-decision", text="정본은 ontology/semantic/alive.ttl 이다"),
+            entry("UD-0002", "user-decision", text="정본은 ontology/semantic/gone.ttl 이다")]
+    found = wa.analyze_stale(wa.load_entries(write(tmp_path, rows))["entries"], now=NOW, project_root=tmp_path)
+    paths = next(p for p in found if p["id"] == "stale:missing-paths")
+    assert paths["evidence"] == ["UD-0002"]  # 서브모듈에 있는 경로는 오탐하지 않고, 없는 경로는 여전히 잡는다
+
+
+def test_stale_resolves_paths_via_linked_repos_and_component_hint(tmp_path):
+    other = tmp_path / "elsewhere" / "repo-b"
+    (other / "docs").mkdir(parents=True)
+    (other / "docs" / "spec.md").write_text("x")
+    reg = tmp_path / "agent-context" / "work-memory" / "linked-repos.yaml"
+    reg.parent.mkdir(parents=True)
+    reg.write_text(f"linked_repos:\n  - name: b\n    path: {other}\n")
+    (tmp_path / "docs").mkdir()  # 루트에 같은 최상위 디렉터리를 둬서 루트만 보면 오탐이 나는 조건을 만든다
+    (tmp_path / "conf").mkdir()
+    hinted = tmp_path / "modules" / "c"
+    (hinted / "conf").mkdir(parents=True)
+    (hinted / "conf" / "a.yaml").write_text("x")
+    rows = [entry("UD-0001", "user-decision", text="docs/spec.md 를 따른다"),
+            entry("UD-0002", "user-decision", text="conf/a.yaml 을 고친다", meta={"component": "modules/c"})]
+    found = wa.analyze_stale(wa.load_entries(write(tmp_path, rows))["entries"], now=NOW, project_root=tmp_path)
+    assert "stale:missing-paths" not in ids(found)
+
+
+def test_promotion_skips_sources_linked_to_episode_from_source_side(tmp_path):
+    same = "등록 순서를 지키지 않아 라벨 스크립트가 신규 개체를 읽지 못했다 abox compile 이후 inject 실행 순서 오류"
+    rows = [entry(f"IN-01a21b3b7f2{i}", "issue-note", title=same, rel=[{"type": "analyzed-in", "target": "EP-01a253f16f48"}]) for i in range(1, 4)]
+    rows.append(entry("EP-01a253f16f48", "episode", title="회고"))
+    found = wa.analyze_promotion(wa.load_entries(write(tmp_path, rows))["entries"], now=NOW)
+    assert not [p for p in found if p["id"].startswith("promotion:EP")]
+
+
+def test_promotion_ep_metadata_with_hex_ids_counts_as_covered(tmp_path):
+    same = "등록 순서를 지키지 않아 라벨 스크립트가 신규 개체를 읽지 못했다 abox compile 이후 inject 실행 순서 오류"
+    rows = [entry(f"TS-01a21b3b7f3{i}", "trouble-shooting", title=same) for i in range(1, 4)]
+    rows.append(entry("EP-01a253f16f49", "episode", meta={"spans": "TS-01a21b3b7f31, TS-01a21b3b7f32, TS-01a21b3b7f33"}))
+    found = wa.analyze_promotion(wa.load_entries(write(tmp_path, rows))["entries"], now=NOW)
+    assert not [p for p in found if p["id"].startswith("promotion:EP")]
+
+
+def test_list_valued_metadata_does_not_crash_and_matches_by_intersection(tmp_path):
+    rows = [entry("UD-0001", "user-decision", meta={"scope": ["structural", "tooling"]}, created="2026-08-01T00:00:00Z"),
+            entry("UD-0002", "user-decision", meta={"scope": ["tooling"]}, created="2026-08-01T00:00:00Z"),
+            entry("UD-0003", "user-decision", meta={"scope": None}, created="2026-08-01T00:00:00Z"),
+            entry("RN-0001", "release-note", created="2026-09-01T00:00:00Z")]
+    rows += [entry(f"IN-000{i}", "issue-note", title=f"문제 {i} 항목{i}", meta={"status": ["open"], "severity": ["major"], "component": "m"}) for i in range(1, 4)]
+    entries = wa.load_entries(write(tmp_path, rows))["entries"]
+    unver = next(p for p in wa.analyze_stale(entries, now=NOW, project_root=None) if p["id"].startswith("stale:unverified-after"))
+    assert "UD-0001" in unver["evidence"] and "UD-0002" not in unver["evidence"] and "UD-0003" not in unver["evidence"]
+    assert "workflow:hotspot:m" in ids(wa.analyze_workflow(entries, now=NOW))
+    wa.analyze_quality(entries, now=NOW)
+    assert wa.stats(entries, [])["open_issues"] == 3

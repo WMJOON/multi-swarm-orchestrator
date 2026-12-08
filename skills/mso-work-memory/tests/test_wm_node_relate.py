@@ -179,3 +179,53 @@ def test_related_entries_pass_validate_and_appear_in_graph(tmp_path):
     graphed = _run(workmem, "graph", "AR-0001")
     assert graphed.returncode == 0
     assert "UD-0001" in graphed.stdout
+
+
+# ── v0.18.2: 빈/무효 관계 정리 ─────────────────────────────────────────
+
+def test_relate_remove_accepts_empty_or_missing_target(tmp_path):
+    workmem = tmp_path / "work-memory"
+    _seed(workmem, "track-record", "user-decision", "UD-0001",
+          relations=[{"type": "superseded-by", "target": ""}, {"type": "superseded-by"}, {"type": "refines", "target": "UD-0002"}])
+    _seed(workmem, "track-record", "user-decision", "UD-0002")
+    result = _run(workmem, "relate", "UD-0001", "superseded-by", "", "--remove")
+    assert result.returncode == 0, result.stderr
+    ud = _entry(workmem, "track-record/user-decision.jsonl", "UD-0001")
+    assert ud["relations"] == [{"type": "refines", "target": "UD-0002"}]
+
+
+def test_relate_prune_invalid_removes_empty_unknown_and_malformed(tmp_path):
+    workmem = tmp_path / "work-memory"
+    _seed(workmem, "track-record", "user-decision", "UD-0002")
+    _seed(workmem, "track-record", "user-decision", "UD-0001",
+          relations=[{"type": "superseded-by", "target": "  "}, {"type": "no-such-rel", "target": "UD-0002"},
+                     {"type": "refines"}, {"type": "refines", "target": "UD-0002"}])
+    result = _run(workmem, "relate", "UD-0001", "--prune-invalid")
+    assert result.returncode == 0, result.stderr
+    assert "3건" in result.stdout
+    ud = _entry(workmem, "track-record/user-decision.jsonl", "UD-0001")
+    assert ud["relations"] == [{"type": "refines", "target": "UD-0002"}]
+    again = _run(workmem, "relate", "UD-0001", "--prune-invalid")
+    assert again.returncode == 0 and "변경 없음" in again.stdout
+
+
+def test_relate_refuses_to_store_empty_target(tmp_path):
+    workmem = tmp_path / "work-memory"
+    _seed(workmem, "track-record", "user-decision", "UD-0001")
+    result = _run(workmem, "relate", "UD-0001", "supersedes", "")  # 허용된 관계 종류라도 빈 target 은 거부
+    assert result.returncode != 0 and "target 이 비었다" in result.stderr
+    assert _entry(workmem, "track-record/user-decision.jsonl", "UD-0001")["relations"] == []
+
+
+def test_relate_prune_invalid_on_curated_nt_store(tmp_path):
+    sys.path.insert(0, str(SCRIPT.parent))
+    import wm_store
+    workmem = tmp_path / "work-memory"
+    path = workmem / "track-record" / "user-decision.nt"
+    path.parent.mkdir(parents=True)
+    wm_store.append_entry(path, {"id": "UD-0001", "type": "user-decision", "description": "d", "content": "c", "tags": [],
+                                 "created_at": "2026-06-01T00:00:00Z", "metadata": {},
+                                 "relations": [{"type": "superseded-by", "target": ""}, {"type": "refines", "target": "UD-0002"}]})
+    result = _run(workmem, "relate", "UD-0001", "--prune-invalid")
+    assert result.returncode == 0, result.stderr
+    assert wm_store.load_nt_entries(path)[0][0]["relations"] == [{"type": "refines", "target": "UD-0002"}]

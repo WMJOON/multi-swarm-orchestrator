@@ -1,3 +1,21 @@
+## v0.18.2 (2026-12-08) — optimizer 오탐·멈춤 수정, relate 무효 관계 정리, validate 경로 선택
+
+### Fixed
+
+- **`wm_analyze.py analyze_stale`** (`mso-workflow-optimizer` 1.0.4): 사라진 경로를 프로젝트 루트 기준으로만 찾아, 서브모듈 기준 상대경로를 인용한 결정을 '사라진 경로'로 오탐했다. 이제 기록의 `component`/`module` 힌트, `.gitmodules` 서브모듈, `linked-repos.yaml` 저장소 루트도 찾는다. 어느 루트에도 최상위 디렉터리가 없으면 예전처럼 외부 경로로 보고 건너뛴다. quality 의 끊긴 경로 판정도 같은 루트를 쓴다.
+- **`analyze_promotion`**: 회고됨 판정이 EP/PT/PR 쪽 관계의 대상만 모아, 출발 기록에 단 관계(IN ──analyzed-in──> EP)를 놓쳐 이미 분석된 IN 을 EP 후보로 재제안했다. 출발 기록 쪽 관계도 본다. 본문·metadata 의 id 추출 정규식이 십진 id 만 잡아 v0.16.0 hex id 를 놓쳤고, 캡처 그룹 때문에 문자열 metadata 에서는 `findall` 이 접두어("TS")만 돌려줘 십진 id 도 놓쳤다. 둘 다 고쳤다.
+- **scope 가 리스트인 기록에서 그래프 전체가 멈춤**: `metadata.scope in {...}` 이 리스트 값에서 `TypeError: unhashable type: 'list'` 를 냈다. metadata 값을 문자열·리스트·None 모두 집합으로 정규화해 교집합으로 판정한다(`_vals`/`_meta_in`). 같은 패턴의 status/severity 판정(workflow 핫스팟·재발, quality, stats)도 함께 바꿨다. mso-work-memory 쪽(`wm_metadata`, `wm_context`, `wm_migrate_fields`)은 이미 리스트를 처리해 변경 없음.
+
+### Added
+
+- **`wm_node.py relate --prune-invalid`** (`mso-work-memory` 0.17.4): 빈/누락 target, 모르는 type, 형식이 깨진 관계를 한 번에 지운다(.nt·jsonl 모두). `relate <id> <type> "" --remove`(또는 target 생략)는 빈·누락 target 관계를 지운다. 허용된 type 이라도 빈 target 관계는 새로 저장하지 않는다.
+- **`wm_node.py validate [path]`**: path 를 선택 인자로 바꿨다. 생략하면 `WORKMEM_DIR`(없으면 `./agent-context/work-memory`)를 검증한다.
+- 시험: optimizer 5건(서브모듈 경로, linked-repos·component 힌트, 출발 쪽 analyzed-in, hex id metadata, 리스트 metadata), work-memory 5건(빈 target 제거, prune-invalid jsonl·.nt, 빈 target 저장 거부, validate 기본 경로).
+
+### 알려진 한계
+
+- '릴리스 뒤 미확인'은 scope `structural`/`policy` 를 찾는데, 현행 scope 어휘(repository·workflow·task 등)에는 이 값이 없어 옛 기록에서만 걸린다. 어휘 대응은 별도 결정이 필요하다.
+
 ## v0.18.1 (2026-12-08) — 자동 커밋 훅이 iCloud 충돌 사본을 커밋하지 않음, relate 관계 종류 검사
 
 ### Fixed

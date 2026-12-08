@@ -241,3 +241,12 @@ def test_legacy_decimal_ids_coexist_and_no_9999_overflow(tmp_path):
     assert new_id not in ("IN-9999", "IN-10000")
     result = _run(workmem, "validate", str(workmem))
     assert result.returncode == 0, result.stdout   # 십진과 hex 가 섞여도 DUP-ID 없음
+
+
+def test_validate_path_defaults_to_workmem_dir(tmp_path):
+    workmem = tmp_path / "work-memory"
+    _write(workmem, {"id": "IN-0001", "type": "issue-note"})  # 필수 필드가 빠져 오류가 나야 한다
+    explicit = _run(workmem, "validate", str(workmem))
+    default = _run(workmem, "validate")
+    assert default.returncode == explicit.returncode != 0
+    assert default.stdout == explicit.stdout

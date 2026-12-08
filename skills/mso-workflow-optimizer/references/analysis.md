@@ -20,7 +20,7 @@
 | PT 후보 | 어떤 PT 의 instances 에도 없는 EP 가 군집 2건 이상 |
 | PR 후보 | `crystallized-in` 이 없는 PT 중 `metadata.instances` 가 3건 이상 |
 
-"참조됨" = EP/PT/PR 의 `relations`, `metadata.spans/instances/sources/crystallized_from/evidence`, 본문에 적힌 id.
+"참조됨" = EP/PT/PR 의 `relations`, `metadata.spans/instances/sources/crystallized_from/evidence`, 본문에 적힌 id(옛 십진·hex id 모두), 그리고 **출발 기록 쪽 관계**(IN/TS 가 `analyzed-in`·`generalized-in`·`shows-pattern`·`crystallized-in` 으로 EP/PT/PR 을 가리킴). EP 가 `generalized-in`/`shows-pattern` 으로 PT 를 가리키면 PT 후보에서도 뺀다.
 
 ## workflow
 
@@ -36,8 +36,8 @@
 
 | 제안 | 조건 |
 |---|---|
-| 사라진 경로 | UD/AD/PT/PR 본문의 경로 중 프로젝트 루트의 **존재하는 최상위 디렉터리** 안에서 파일이 없는 것(외부 경로·모델 ID 오탐을 줄이려는 보수적 기준). `metadata.path_missing_acknowledged` 가 있는 entry 와, 옛 경로가 `metadata.moved_paths`(`{옛경로: 새경로}`)에 있고 `moved_paths_verified` 가 있거나 새 경로가 실제로 존재하는 경우는 제외한다 |
-| 릴리스 뒤 미확인 | 최신 RN 보다 오래된 구조·정책 UD 중 그 RN 으로의 `verified-in`/`invalidated-by` 가 없는 것 |
+| 사라진 경로 | UD/AD/PT/PR 본문의 경로 중 탐색 루트 어디에도 없는 것. 탐색 루트는 프로젝트 루트, 기록의 `component`/`module` 힌트(같은 이름의 하위 저장소·디렉터리를 먼저), `.gitmodules` 서브모듈, `linked-repos.yaml` 저장소다. 어느 루트에도 **최상위 디렉터리가 없는** 경로는 외부 경로·모델 ID 로 보고 건너뛴다(보수적 기준). `metadata.path_missing_acknowledged` 가 있는 entry 와, 옛 경로가 `metadata.moved_paths`(`{옛경로: 새경로}`)에 있고 `moved_paths_verified` 가 있거나 새 경로가 실제로 존재하는 경우는 제외한다 |
+| 릴리스 뒤 미확인 | 최신 RN 보다 오래된 구조·정책 UD(`metadata.scope` 가 문자열·리스트 어느 쪽이든 교집합으로 판정) 중 그 RN 으로의 `verified-in`/`invalidated-by` 가 없는 것 |
 | supersede 누락 | 같은 모듈의 UD 쌍이 유사도 0.55 이상인데 어떤 관계로도 연결되지 않음 |
 | 낮은 확신 AD | 30일 이상, confidence 낮음, `followed-by` 없음 |
 
