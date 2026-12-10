@@ -3,10 +3,13 @@
 
 SKILL.md 의존 규칙 2("artifact stream 의 경로가 index 또는 data_registry 에 연결되는지 확인")를 도구로 만든 것.
 
-참조로 보는 것 (workflow ABox 의 literal 값):
-  wf:locator, wf:directory, wf:dirPath, wf:deliverables, wf:targetArtifact, wf:orderArtifact
+참조로 보는 것:
+  v0.6/v0.7 literal 값: wf:locator, wf:directory, wf:dirPath, wf:deliverables, wf:targetArtifact, wf:orderArtifact
+  v0.7 Artifact IRI: wf:locator 가 (workflow 디렉토리 어디에도) 없는 wf:Artifact 와 Stream/소비 Rail 의
+    Artifact 끝점은 IRI 의 마지막 세그먼트(artifact id)를 참조값으로 본다 (속성 칸: artifact).
 판정:
-  mapped-registry  data_registry[].locator 와 일치 (-> index:<id>)
+  mapped-registry  data_registry[].locator 또는 artifact id 와 일치 (-> index:<id>)
+  unmapped-artifact  artifact id 가 index registry 에 없음 (v0.7 IRI 참조)
   mapped-module    modules[]/subdirs[] 경로 아래의 local path
   external         Firestore:/Storage:/http(s)/mcp:// 등 외부 locator 인데 data_registry 에 없음
   unmapped-path    local path 인데 어느 module 아래도 아님
@@ -92,11 +95,43 @@ def load_registry_file(path: Path) -> dict:
     return out
 
 
+# v0.7 (mso-workflow-design workflow-tbox-v07.ttl): Artifact 는 Stream(consumed_by: Artifact→Execution,
+# produces_to: Execution→Artifact, evidence_of: Artifact→Artifact) 과 소비 Rail(reads, measured_by:
+# Artifact→Execution) 의 끝점이다. 경로 속성은 wf:locator 하나이고, 없으면 IRI 가 artifact id 다.
+NON_ARTIFACT = {"Execution", "Task", "Decision", "Eval", "Terminal", "Start", "End", "Workflow"}
+ARTIFACT_ENDS = {("Stream", "consumed_by"): ("from",), ("Stream", "produces_to"): ("to",),
+                 ("Stream", "evidence_of"): ("from", "to"), ("Rail", "reads"): ("from",),
+                 ("Rail", "measured_by"): ("from",)}
+
+
+def artifact_id(term) -> str:
+    return str(term).rstrip("/").rsplit("/", 1)[-1].rsplit("#", 1)[-1]
+
+
+def v07_artifacts(g) -> set:
+    """이 파일이 선언하거나 Stream/소비 Rail 로 참조하는 Artifact IRI."""
+    from rdflib import URIRef
+    from rdflib.namespace import RDF
+    wf = lambda local: URIRef(WF + local)  # noqa: E731
+    found = {s for s in g.subjects(RDF.type, wf("Artifact")) if isinstance(s, URIRef)}
+    for (cls, type_pred), ends in ARTIFACT_ENDS.items():
+        pred = wf("streamType" if cls == "Stream" else "railType")
+        for edge in g.subjects(RDF.type, wf(cls)):
+            if str(g.value(edge, pred) or "") != type_pred:
+                continue
+            for end in ends:
+                node = g.value(edge, wf(end))
+                if isinstance(node, URIRef):
+                    found.add(node)
+    return {n for n in found if not ({t.split("#")[-1] for t in g.objects(n, RDF.type)} & NON_ARTIFACT)}
+
+
 def references(workflow_dir: Path) -> list[dict]:
     from rdflib import Graph, Literal, URIRef
     from rdflib.namespace import RDF
 
     refs = []
+    graphs = []
     for ttl in sorted(workflow_dir.glob("*.ttl")):
         g = Graph()
         try:
@@ -104,15 +139,28 @@ def references(workflow_dir: Path) -> list[dict]:
         except Exception as e:  # noqa: BLE001
             refs.append({"file": ttl.name, "node": "-", "prop": "-", "value": f"(TTL 파싱 실패: {e})", "kind": "parse-error"})
             continue
+        graphs.append((ttl, g))
         for prop in PROPS:
             for s, _, o in g.triples((None, URIRef(WF + prop), None)):
                 if isinstance(o, Literal):
                     types = {t.split("#")[-1] for t in g.objects(s, RDF.type)}
                     refs.append({"file": ttl.name, "node": str(s).split("#")[-1] or str(s), "prop": prop, "value": str(o), "types": sorted(types)})
+    # v0.7: locator 가 없는 Artifact 는 IRI 의 artifact id 로 참조한다. locator 가 다른 파일에 있으면
+    # 그 파일의 locator 행이 이미 세었으므로 건너뛴다.
+    locator = URIRef(WF + "locator")
+    has_locator = {s for _, g in graphs for s, _, o in g.triples((None, locator, None)) if isinstance(o, Literal)}
+    for ttl, g in graphs:
+        for art in sorted(v07_artifacts(g) - has_locator, key=str):
+            refs.append({"file": ttl.name, "node": str(art).split("#")[-1] or str(art), "prop": "artifact",
+                         "value": artifact_id(art), "types": ["Artifact"]})
     return refs
 
 
-def classify(value: str, idx: dict) -> tuple[str, str]:
+def classify(value: str, idx: dict, prop: str = "") -> tuple[str, str]:
+    if prop == "artifact":  # v0.7 artifact id: registry id 로만 매핑한다 (경로가 아니다)
+        if value in idx["registry"] or value in set(idx["registry"].values()):
+            return "mapped-registry", f"index:{idx['registry'].get(value, value)}"
+        return "unmapped-artifact", ""
     if value in idx["registry"]:
         return "mapped-registry", f"index:{idx['registry'][value]}"
     if value in set(idx["registry"].values()):   # workflow 가 locator 가 아니라 artifact id 로 참조
@@ -168,7 +216,7 @@ def main(argv=None) -> int:
         if r.get("kind") == "parse-error":
             status, where = "parse-error", ""
         else:
-            status, where = classify(r["value"], idx)
+            status, where = classify(r["value"], idx, r["prop"])
         counts[status] = counts.get(status, 0) + 1
         rows.append({**r, "status": status, "where": where})
     print(f"index: {ipath} (module 경로 {len(idx['modules'])}개, data_registry {len(idx['registry'])}개)")
@@ -176,8 +224,9 @@ def main(argv=None) -> int:
     if rows:
         print(f"{'상태':17}{'노드':16}{'속성':14}값")
         for r in rows:
-            print(f"{r['status']:17}{r['node'][:15]:16}{r['prop']:14}{r['value']}" + (f"  -> {r['where']}" if r["where"] else ""))
-    bad = [r for r in rows if r["status"] in ("external", "unmapped-path", "parse-error")]
+            status = f"{r['status']:17}" if len(r["status"]) < 17 else r["status"] + " "  # v0.6 열 너비 유지
+            print(f"{status}{r['node'][:15]:16}{r['prop']:14}{r['value']}" + (f"  -> {r['where']}" if r["where"] else ""))
+    bad = [r for r in rows if r["status"] in ("external", "unmapped-path", "unmapped-artifact", "parse-error")]
     if a.suggest and bad:
         print("\n# data_registry 초안 (자동 수정하지 않음, 검토 후 index.yaml 에 직접 추가)")
         seen = set()

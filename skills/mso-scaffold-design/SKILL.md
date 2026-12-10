@@ -16,7 +16,7 @@ description: >
   (5) workflow TTL 의 `wf:dirPath` 가 참조하는 경로 등록,
   (6) artifact stream TTL을 확인한 뒤 index/sub_index/data_registry 연결 점검.
 metadata:
-  version: "0.13.0"
+  version: "0.13.1"
 ---
 
 # MSO Scaffold Design v2
@@ -74,7 +74,7 @@ metadata:
 python scripts/check_artifact_index.py --root . [--suggest] [--strict]
 ```
 
-workflow TTL 의 `wf:locator`/`directory`/`dirPath`/`deliverables`/`targetArtifact`/`orderArtifact` 값이 index 에 연결되는지 읽기 전용으로 점검한다. 판정은 `mapped-registry`(data_registry locator 일치, `index:<id>`), `mapped-module`(module/subdir 경로 아래), `external`(Firestore:/Storage:/http/mcp 등 미등록), `unmapped-path`(어느 module 아래도 아님)다. `--suggest` 는 data_registry 초안을 출력만 하고 파일을 고치지 않는다. 의존 규칙 2 의 수동 확인을 대체한다.
+workflow TTL 의 `wf:locator`/`directory`/`dirPath`/`deliverables`/`targetArtifact`/`orderArtifact` 값이 index 에 연결되는지 읽기 전용으로 점검한다. 판정은 `mapped-registry`(data_registry locator 일치, `index:<id>`), `mapped-module`(module/subdir 경로 아래), `external`(Firestore:/Storage:/http/mcp 등 미등록), `unmapped-path`(어느 module 아래도 아님)다. v0.7 workflow 에서 `wf:locator` 가 (workflow 디렉토리 어디에도) 없는 Artifact 는 Stream/소비 Rail 끝점의 IRI 마지막 세그먼트(artifact id)를 참조값으로 보고(속성 칸 `artifact`), index registry id 와 맞으면 `mapped-registry`, 아니면 `unmapped-artifact` 다(`--strict` 실패). `--suggest` 는 data_registry 초안을 출력만 하고 파일을 고치지 않는다. 의존 규칙 2 의 수동 확인을 대체한다.
 
 ## SSOT 원칙
 

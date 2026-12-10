@@ -1,0 +1,22 @@
+@prefix rdfs: <http://www.w3.org/2000/01/rdf-schema#> .
+@prefix wf: <https://mso.dev/ontology/workflow#> .
+@prefix art: <https://mso.dev/id/demo-newsletter/artifact/> .
+@prefix n: <https://mso.dev/ontology/workflow#node/collect/> .
+# Fictional data. v0.7 base workflow with Tasks only (no Decision / Eval).
+<https://mso.dev/ontology/workflow#workflow/demo/collect> a wf:Workflow ; wf:label "Collect recipes" ;
+    wf:workflowType "base" ; wf:has n:start , n:t1 , n:t2 , n:end , art:source-list , art:raw-notes , art:clean-notes .
+n:start a wf:Node , wf:Terminal , wf:Start .
+n:end a wf:Node , wf:Terminal , wf:End .
+n:t1 a wf:Node , wf:Execution , wf:Task ; wf:label "Gather recipe notes" .
+n:t2 a wf:Node , wf:Execution , wf:Task ; wf:label "Clean notes" .
+art:source-list a wf:Node , wf:Artifact ; wf:label "Source list" .
+art:raw-notes a wf:Node , wf:Artifact ; wf:label "Raw notes" .
+art:clean-notes a wf:Node , wf:Artifact ; wf:label "Clean notes" .
+<https://mso.dev/ontology/workflow#rail/collect/r1> a wf:Edge , wf:Rail ; wf:from n:start ; wf:to n:t1 ; wf:railType "default" .
+<https://mso.dev/ontology/workflow#rail/collect/r2> a wf:Edge , wf:Rail ; wf:from n:t1 ; wf:to n:t2 ; wf:railType "default" .
+<https://mso.dev/ontology/workflow#rail/collect/r3> a wf:Edge , wf:Rail ; wf:from n:t2 ; wf:to n:end ; wf:railType "default" .
+<https://mso.dev/ontology/workflow#stream/collect/s1> a wf:Edge , wf:Stream ; wf:from art:source-list ; wf:to n:t1 ; wf:streamType "consumed_by" .
+<https://mso.dev/ontology/workflow#stream/collect/s2> a wf:Edge , wf:Stream ; wf:from n:t1 ; wf:to art:raw-notes ; wf:streamType "produces_to" .
+<https://mso.dev/ontology/workflow#stream/collect/s3> a wf:Edge , wf:Stream ; wf:from art:raw-notes ; wf:to n:t2 ; wf:streamType "consumed_by" .
+<https://mso.dev/ontology/workflow#stream/collect/s4> a wf:Edge , wf:Stream ; wf:from n:t2 ; wf:to art:clean-notes ; wf:streamType "produces_to" .
+<https://mso.dev/ontology/workflow#stream/collect/s5> a wf:Edge , wf:Stream ; wf:from art:raw-notes ; wf:to art:clean-notes ; wf:streamType "evidence_of" .

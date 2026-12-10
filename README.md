@@ -24,6 +24,9 @@ Claude Code, Codex 같은 provider runtime을 대체하지 않는다. 그 위에
 **3. optimizer 가 서브모듈 경로와 기록 형식 차이에 강해졌다.**
 인용 경로는 기록의 `path_base`, `linked-repos.yaml` 의 `path_bases`, 서브모듈·연관 저장소 루트 순으로 찾는다. 이미 EP 로 분석된 기록은 회고 후보에서 빠지고, `scope` 가 리스트여도 멈추지 않는다. `wm_node relate --prune-invalid` 로 깨진 관계를 지우고, `validate` 는 경로 없이 실행할 수 있다(v0.18.2–v0.18.3).
 
+**4. 관측·artifact 점검이 v0.7 어휘를 읽는다.**
+`observe_graph.py` 의 artifact-stream-report·subgraph index 는 `wf:has` 멤버로 scope 를, Stream·Rail(`reads`·`measured_by`)로 입출력을 집계하고, `check_artifact_index.py` 는 locator 없는 Artifact 를 IRI id 로 registry 와 맞춘다(v0.18.4).
+
 **범위 밖**: 다른 프로젝트에 복사된 훅 사본은 각 프로젝트에서 갱신한다. 패치 변경(v0.18.x)은 [changelog](docs/changelog.md)에 있다.
 
 ### 이전 마이너 버전

@@ -1,0 +1,17 @@
+@prefix rdfs: <http://www.w3.org/2000/01/rdf-schema#> .
+@prefix wf: <https://mso.dev/ontology/workflow#> .
+# Fictional data. v0.6 vocabulary: Step / Decision, wf:directory + wf:dirPath, wf:produces / wf:consumes, wf:deliverables.
+<https://mso.dev/ontology/workflow#workflow/legacy/intake> a wf:Workflow ; rdfs:label "Intake" ;
+    wf:hasNode <https://mso.dev/ontology/workflow#node/intake/s1> , <https://mso.dev/ontology/workflow#node/intake/d1> .
+<https://mso.dev/ontology/workflow#workflow/legacy/archive> a wf:Workflow ; rdfs:label "Archive" ;
+    wf:hasNode <https://mso.dev/ontology/workflow#node/archive/s1> .
+<https://mso.dev/ontology/workflow#node/intake/s1> a wf:Node , wf:Step ; rdfs:label "Read inbox" ;
+    wf:directory [ wf:dirPath "inbox/" ; wf:dirRole "input" ] , [ wf:dirPath "staging/sorted/" ; wf:dirRole "output" ] ;
+    wf:next <https://mso.dev/ontology/workflow#node/intake/d1> .
+<https://mso.dev/ontology/workflow#node/intake/d1> a wf:Node , wf:Decision ; rdfs:label "Keep?" ;
+    wf:deliverables "sorting summary" .
+<https://mso.dev/ontology/workflow#node/archive/s1> a wf:Node , wf:Step ; rdfs:label "Archive" ;
+    wf:produces <https://mso.dev/ontology/workflow#artifact/archive/bundle> .
+<https://mso.dev/ontology/workflow#artifact/archive/bundle> a wf:Node , wf:Artifact ; rdfs:label "Archive bundle" .
+<https://mso.dev/ontology/workflow#artifact/archive/sorted> a wf:Node , wf:Artifact ; rdfs:label "Sorted mail" ;
+    wf:consumes <https://mso.dev/ontology/workflow#node/archive/s1> .

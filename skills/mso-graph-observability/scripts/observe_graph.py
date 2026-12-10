@@ -1024,15 +1024,25 @@ def build_runtime_analysis(root: Path) -> str:
     )
 
 
+def _v07_members(graph: Graph) -> tuple[dict[str, set[URIRef]], set[URIRef]]:
+    """v0.7 scope → Execution 멤버, 그리고 멤버 전체 (observe_v07.scope_members)."""
+    members = observe_v07.scope_members(graph)
+    return members, set().union(*members.values()) if members else set()
+
+
 def workflow_scopes(graph: Graph) -> list[str]:
+    """v0.6: 노드 URI(`node/<scope>/<id>`)에서 scope. v0.7: workflowType 이 있는 workflow 의
+    wf:has Execution 멤버로 scope(= observe_v07.v07_workflows 값). v0.7 멤버는 URI 로 다시 세지 않는다."""
+    v07_scopes, v07_nodes = _v07_members(graph)
     scopes = {
         scope
         for cls in (WF.Phase, WF.Step, WF.Decision, WF.Eval, WF.Event, WF.Group)
         for subject in subjects_of_type(graph, cls)
+        if subject not in v07_nodes
         for scope in [workflow_scope(subject)]
         if scope
     }
-    return sorted(scopes)
+    return sorted(scopes | set(v07_scopes))
 
 
 def scope_label(scope: str) -> str:
@@ -1051,12 +1061,18 @@ def filter_scope(terms: Iterable[URIRef], scope: str | None) -> list[URIRef]:
 
 
 def workflow_node_terms(graph: Graph, scope: str | None = None) -> list[URIRef]:
+    v07_scopes, v07_nodes = _v07_members(graph)
     node_terms = {
         node
         for cls in (WF.Step, WF.Decision, WF.Eval, WF.Event, WF.Validation, WF.Group)
         for node in subjects_of_type(graph, cls)
+        if node not in v07_nodes
     }
-    return filter_scope(sorted(node_terms, key=str), scope)
+    terms = filter_scope(sorted(node_terms, key=str), scope)
+    if not v07_nodes:
+        return terms
+    extra = v07_nodes if scope is None else v07_scopes.get(scope, set())
+    return sorted(set(terms) | extra, key=str)
 
 
 def build_oracle_view(graph: Graph) -> str:
@@ -1447,10 +1463,35 @@ def markdown_cell(value: str | None, max_len: int = 96) -> str:
     return text.replace("|", "\\|") or "-"
 
 
+def v07_artifact_ref(graph: Graph, artifact: URIRef, data_registry: dict[str, dict[str, str]]) -> dict[str, str]:
+    """v0.7 Artifact → data ref. wf:locator 가 있으면 locator 로 묶고(같은 파일을 가리키는 여러 IRI가
+    한 데이터 노드가 된다), 없으면 Artifact IRI/label 로 둔다."""
+    locator = first_literal(graph, artifact, WF.locator)
+    if locator:
+        return apply_explicit_artifact_type(
+            data_ref_for_locator(data_registry, data_type="local_file", locator=locator),
+            explicit_artifact_type(graph, artifact),
+        )
+    return artifact_node_data_ref(graph, artifact)
+
+
+def v07_node_data(
+    graph: Graph,
+    node: URIRef,
+    data_registry: dict[str, dict[str, str]],
+    io: dict[URIRef, list[tuple[URIRef, str]]],
+) -> list[tuple[dict[str, str], str]]:
+    """[(data ref, "produces"|"consumes")] — observe_v07.artifact_io 결과에서 node 의 몫."""
+    return [(v07_artifact_ref(graph, artifact, data_registry), role) for artifact, role in io.get(node, [])]
+
+
 def data_keys(graph: Graph, scope: str, data_registry: dict[str, dict[str, str]] | None = None) -> set[str]:
     data_registry = data_registry or {}
     keys: set[str] = set()
+    io = observe_v07.artifact_io(graph)
     for node in workflow_node_terms(graph, scope):
+        for ref, _ in v07_node_data(graph, node, data_registry, io):
+            keys.add(ref["id"])
         for role, path, _, dir_artifact_type in directory_data_for_node(graph, node):
             produces, consumes, _ = data_edge_labels(role)
             if not produces and not consumes:
@@ -1474,12 +1515,17 @@ def collect_data_streams(
 ) -> dict[str, dict[str, object]]:
     data_registry = data_registry or {}
     streams: dict[str, dict[str, object]] = {}
+    io = observe_v07.artifact_io(graph)  # v0.7 Stream / 소비 Rail (v0.6 그래프에서는 빈 dict)
     for scope in workflow_scopes(graph):
         refs: dict[str, dict[str, str]] = {}
         producers: dict[str, set[str]] = {}
         consumers: dict[str, set[str]] = {}
         for node in workflow_node_terms(graph, scope):
             node_id = display_id(node)
+            for ref, role in v07_node_data(graph, node, data_registry, io):
+                refs.setdefault(ref["id"], ref)
+                target = producers if role == "produces" else consumers
+                target.setdefault(ref["id"], set()).add(node_id)
             for role, path, _, dir_artifact_type in directory_data_for_node(graph, node):
                 ref = apply_explicit_artifact_type(
                 data_ref_for_locator(data_registry, data_type="local_file", locator=path),
@@ -2899,7 +2945,9 @@ def build_workflow_subgraph_index(
         "|---|---|---|---|---:|---:|---:|",
     ]
     for scope in scopes:
-        phase_count = len(filter_scope(process_units(graph), scope))
+        phase_count = len(filter_scope(process_units(graph), scope)) + sum(
+            1 for v07_scope in observe_v07.v07_workflows(graph).values() if v07_scope == scope
+        )
         node_terms = workflow_node_terms(graph, scope)
         data_count = len(data_keys(graph, scope, data_registry))
         folder = scope_dir_name(scope)

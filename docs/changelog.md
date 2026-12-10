@@ -1,3 +1,28 @@
+## v0.18.4 (2026-12-10) — observe_graph·check_artifact_index v0.7 어휘(Task·Stream·Rail) 지원
+
+### Fixed
+
+- **`observe_graph.py` scope·artifact 집계** (`mso-graph-observability` 0.12.2): `workflow_scopes` 가 v0.6 클래스(Phase·Step·Decision·Eval·Event·Group)의 node URI 에서만 scope 를 뽑아, Task 만 있는 v0.7 workflow 는 scope 로 잡히지 않았다. `collect_data_streams`·`data_keys` 는 `wf:directory`/`dirPath`·`wf:produces`/`consumes`·`wf:deliverables` 만 읽어 Stream 을 0건으로 셌다(실사용 저장소에서 workflowType 이 있는 workflow 9개 중 scope 5개, Stream 집계 0건). 이제 v0.7 은 `wf_v07.py` 대응표대로 읽는다.
+  - scope = `wf:workflowType` 이 있는 workflow 의 `wf:has` Execution 멤버(Start/End/Artifact 제외). scope 이름은 v0.7 native 렌더와 같은 `observe_v07.v07_workflows` 값이고, v0.7 멤버는 URI 기반 scope 계산에서 뺀다.
+  - 생산 = Stream `produces_to`, 소비 = Stream `consumed_by` + Rail `reads`/`measured_by`. `evidence_of` 는 v0.6 등가물이 없어 제외한다.
+  - Artifact 는 `wf:locator` 로 묶고(같은 파일을 가리키는 여러 IRI 가 한 데이터 노드), 없으면 IRI·label 로 둔다. subgraph index 의 Workflows 수에 v0.7 workflow 를 포함한다.
+- **`check_artifact_index.py` 참조 0건** (`mso-scaffold-design` 0.13.1): literal 값(`wf:locator` 등)만 읽어, Artifact 를 locator 없이 IRI 로만 참조하는 v0.7 workflow 에서 참조가 0건이었다(실사용 저장소: Artifact 24개, locator 0개). 이제 locator 가 workflow 디렉토리 어디에도 없는 Artifact(선언 또는 Stream·소비 Rail 끝점)는 IRI 마지막 세그먼트(artifact id)를 참조값(속성 칸 `artifact`)으로 보고 index registry id 와 맞춘다. 실사용 저장소에서 0건 → 43건(고유 29개, 모두 mapped-registry).
+
+### Added
+
+- **공용 헬퍼** `observe_v07.scope_members`·`artifact_io`·`is_execution`: observe_graph 의 v0.6 관측 경로가 v0.7 멤버·입출력을 읽을 때 쓴다.
+- **판정 `unmapped-artifact`**: artifact id 가 registry 에 없으면 이 상태로 보고하고 `--strict` 에서 실패한다(현재 `--strict` 호출 훅·스크립트 없음).
+- 시험: observability 4건(`test_observe_v07_vocab.py`, 가상 fixture v0.7 workflow 5개·v0.6 ABox 1개: scope 수, Stream·Rail 입출력 수, workflow 간 연결, end-to-end 출력 폴더, v0.6 결과 고정값), scaffold 3건(IRI 참조·registry 매칭, unmapped-artifact strict 실패, v0.6 참조 수 유지). 수정 전 코드에서 v0.7 시험 5건이 실패하고 v0.6 시험은 전후 모두 통과한다. v0.6 입력의 전체 산출물은 수정 전과 같다(README 실행 경로만 다름).
+
+### 알려진 한계
+
+- v0.6·v0.7 ABox 가 한 디렉토리에 섞이면(마이그레이션 중) 두 표현이 함께 집계된다. locator 가 같으면 한 ref 로 묶이고, 다르면 중복될 수 있다.
+- v0.7 locator 가 URL 이면 기존 `local_file` 정규화가 `https:/…` 로 표기한다(v0.6 dirPath 와 같은 동작).
+- `wf:workflowType` 이 없는 v0.7 workflow 는 scope 가 되지 않는다(native 렌더 기준과 같음).
+- `check_artifact_index` 는 workflow 디렉토리의 최상위 `*.ttl` 만 읽는다(observe 는 하위 폴더까지 읽음).
+- `workflow-subgraph-index.md` 에 v0.7 scope 가 표와 'v0.7 Rail/Stream Scopes (native)' 절에 두 번 나온다(링크 대상은 같다).
+- 새 질의는 기존 rdflib 그래프에서 observe_v07 헬퍼를 재사용했고 pyoxigraph SPARQL 은 추가하지 않았다.
+
 ## v0.18.3 (2026-12-08) — optimizer 경로 기준(path_base): 서브모듈 아래 공통 폴더 기준 경로 오탐 수정
 
 ### Fixed

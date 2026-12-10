@@ -1,0 +1,14 @@
+@prefix rdfs: <http://www.w3.org/2000/01/rdf-schema#> .
+@prefix wf: <https://mso.dev/ontology/workflow#> .
+@prefix art: <https://mso.dev/id/demo-newsletter/artifact/> .
+@prefix n: <https://mso.dev/ontology/workflow#node/publish-oracle/> .
+# Fictional data. Oracle workflow: Eval measured_by an artifact, measures the publish workflow.
+<https://mso.dev/ontology/workflow#workflow/demo/publish-oracle> a wf:Workflow ; wf:label "Check published issue" ;
+    wf:workflowType "oracle" ; wf:has n:start , n:e1 , n:end .
+n:start a wf:Node , wf:Terminal , wf:Start .
+n:end a wf:Node , wf:Terminal , wf:End .
+n:e1 a wf:Node , wf:Execution , wf:Eval ; wf:label "Check links" ; wf:hasSubject "system" .
+<https://mso.dev/ontology/workflow#rail/publish-oracle/r1> a wf:Edge , wf:Rail ; wf:from n:start ; wf:to n:e1 ; wf:railType "default" .
+<https://mso.dev/ontology/workflow#rail/publish-oracle/r2> a wf:Edge , wf:Rail ; wf:from n:e1 ; wf:to n:end ; wf:railType "default" .
+<https://mso.dev/ontology/workflow#rail/publish-oracle/r3> a wf:Edge , wf:Rail ; wf:from art:issue-page ; wf:to n:e1 ; wf:railType "measured_by" .
+<https://mso.dev/ontology/workflow#rail/publish-oracle/r4> a wf:Edge , wf:Rail ; wf:from n:e1 ; wf:to <https://mso.dev/ontology/workflow#workflow/demo/publish> ; wf:railType "measures" .

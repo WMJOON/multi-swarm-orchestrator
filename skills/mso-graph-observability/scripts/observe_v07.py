@@ -127,6 +127,47 @@ def streams(g: Graph) -> list[dict]:
     return _edges(g, WF.Stream, WF.streamType)
 
 
+# ─── v0.6 관측 경로용 공용 질의 (scope 멤버·artifact 입출력) ────────────────
+# observe_graph.workflow_scopes / workflow_node_terms / collect_data_streams / data_keys 가
+# v0.7 Stream·Task·Rail ABox 도 읽도록 쓰는 헬퍼. 대응은 wf_v07.py 대응표를 따른다:
+#   Workflow wf:has → 멤버 (Start/End/Artifact 제외 = Execution 계열만)
+#   Stream produces_to → 생산, Stream consumed_by → 소비
+#   Rail reads / measured_by → 소비 (v0.6 consumes / measures 와 같은 쪽)
+#   Stream evidence_of → v0.6 등가물 없음 (제외)
+
+EXECUTION_CLASSES = (WF.Execution, WF.Task, WF.Decision, WF.Eval)
+CONSUMING_RAIL_TYPES = {"reads", "measured_by"}
+
+
+def is_execution(g: Graph, node) -> bool:
+    return any((node, RDF.type, cls) in g for cls in EXECUTION_CLASSES)
+
+
+def scope_members(g: Graph) -> dict[str, set[URIRef]]:
+    """v0.7 scope(v07_workflows 값) → wf:has 로 묶인 Execution 멤버. 멤버가 없으면 scope 아님."""
+    out: dict[str, set[URIRef]] = {}
+    for workflow, scope in v07_workflows(g).items():
+        members = {node for node in _members(g, workflow) if is_execution(g, node)}
+        if members:
+            out.setdefault(scope, set()).update(members)
+    return out
+
+
+def artifact_io(g: Graph) -> dict[URIRef, list[tuple[URIRef, str]]]:
+    """Execution → [(Artifact, "produces"|"consumes")] — Stream 과 소비 Rail 에서 모은다."""
+    out: dict[URIRef, list[tuple[URIRef, str]]] = {}
+    for edge in streams(g):
+        if edge["type"] == "produces_to" and is_execution(g, edge["from"]) and not is_execution(g, edge["to"]):
+            out.setdefault(edge["from"], []).append((edge["to"], "produces"))
+        elif edge["type"] == "consumed_by" and is_execution(g, edge["to"]) and not is_execution(g, edge["from"]):
+            out.setdefault(edge["to"], []).append((edge["from"], "consumes"))
+    for edge in rails(g):
+        if edge["type"] in CONSUMING_RAIL_TYPES and is_execution(g, edge["to"]) \
+                and (edge["from"], RDF.type, WF.Artifact) in g:
+            out.setdefault(edge["to"], []).append((edge["from"], "consumes"))
+    return out
+
+
 # ─── Mermaid 노드 렌더 ──────────────────────────────────────────────────────
 
 
