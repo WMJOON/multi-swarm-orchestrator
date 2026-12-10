@@ -1,0 +1,27 @@
+@prefix rdfs: <http://www.w3.org/2000/01/rdf-schema#> .
+@prefix wf: <https://mso.dev/ontology/workflow#> .
+@prefix art: <https://mso.dev/id/demo-textbook/artifact/> .
+@prefix st: <https://mso.dev/id/demo-textbook/stream/> .
+@prefix n: <https://mso.dev/ontology/workflow#node/research/> .
+# Fictional data (textbook production). Branch: notes -> t2 (summary) and t3 (chart).
+<https://mso.dev/ontology/workflow#workflow/demo/research> a wf:Workflow ; wf:label "Research" ; wf:workflowType "base" ;
+    wf:has n:start , n:t1 , n:t2 , n:t3 , n:end , art:sources , art:notes , art:summary , art:chart .
+n:start a wf:Node , wf:Terminal , wf:Start .
+n:end a wf:Node , wf:Terminal , wf:End .
+n:t1 a wf:Node , wf:Execution , wf:Task ; wf:label "Collect notes" .
+n:t2 a wf:Node , wf:Execution , wf:Task ; wf:label "Summarise" .
+n:t3 a wf:Node , wf:Execution , wf:Task ; wf:label "Draw chart" .
+art:sources a wf:Node , wf:Artifact ; wf:label "Source list" ; wf:author "research team" .
+art:notes a wf:Node , wf:Artifact ; wf:label "Notes" .
+art:summary a wf:Node , wf:Artifact ; wf:label "Summary" .
+art:chart a wf:Node , wf:Artifact ; wf:label "Chart" .
+<https://mso.dev/ontology/workflow#rail/research/r1> a wf:Edge , wf:Rail ; wf:from n:start ; wf:to n:t1 ; wf:railType "default" .
+<https://mso.dev/ontology/workflow#rail/research/r2> a wf:Edge , wf:Rail ; wf:from n:t1 ; wf:to n:t2 ; wf:railType "default" .
+<https://mso.dev/ontology/workflow#rail/research/r3> a wf:Edge , wf:Rail ; wf:from n:t2 ; wf:to n:t3 ; wf:railType "default" .
+<https://mso.dev/ontology/workflow#rail/research/r4> a wf:Edge , wf:Rail ; wf:from n:t3 ; wf:to n:end ; wf:railType "default" .
+st:r1 a wf:Edge , wf:Stream ; wf:from art:sources ; wf:to n:t1 ; wf:streamType "consumed_by" .
+st:r2 a wf:Edge , wf:Stream ; wf:from n:t1 ; wf:to art:notes ; wf:streamType "produces_to" .
+st:r3 a wf:Edge , wf:Stream ; wf:from art:notes ; wf:to n:t2 ; wf:streamType "consumed_by" .
+st:r4 a wf:Edge , wf:Stream ; wf:from n:t2 ; wf:to art:summary ; wf:streamType "produces_to" .
+st:r5 a wf:Edge , wf:Stream ; wf:from art:notes ; wf:to n:t3 ; wf:streamType "consumed_by" .
+st:r6 a wf:Edge , wf:Stream ; wf:from n:t3 ; wf:to art:chart ; wf:streamType "produces_to" .

@@ -1,0 +1,45 @@
+# Stream 투영: 정본 ABox 의 공급망 edge 를 술어 트리플로 바꾼다 (artifact-impact.rq / artifact-root-cause.rq 의 입력).
+#
+# 왜 필요한가: v0.7 정본은 Stream 을 edge 인스턴스(wf:from / wf:to + wf:streamType)로 저장하고, Rail 도 같은
+# wf:from / wf:to 를 쓴다. SPARQL 속성 경로는 중간 edge 의 종류를 거를 수 없어 `(^wf:from/wf:to)+` 는 default Rail
+# (제어 흐름)로 새어 나간다. 그래서 먼저 공급망 edge 만 술어로 투영하고, 그 위에서 속성 경로(+, *)를 쓴다.
+# 추론기가 아니라 질의 안의 재작성이며 결과는 메모리에만 둔다(정본·.inferred.ttl 에 쓰지 않는다).
+#
+# 투영 규칙 (wf_v07.py 대응표, materialize_v07 의 D-17 술어 projection 과 같은 술어):
+#   Stream consumed_by (Artifact→Execution)  → ?artifact wf:consumed_by ?execution
+#   Stream produces_to (Execution→Artifact)  → ?execution wf:produces_to ?artifact
+#   Stream evidence_of (Artifact→Artifact)   → ?a wf:evidence_of ?b   (명시 선언 또는 .inferred.ttl 의 파생)
+#   Rail reads / measured_by (Artifact→Execution) → wf:consumed_by  ※ 이 투영 안에서만의 의미다. 읽기·측정도
+#       입력이 틀리면 다시 해야 하므로 소비로 본다. materialize 의 D-17 projection 에는 없으므로, .inferred.ttl 의
+#       술어 트리플만 쓰는 변형(artifact-impact.rq 주석)과는 결과가 다를 수 있다.
+#       출발점이 Execution 인 Rail 은 제외한다(observe_v07.artifact_io 와 같은 조건: 출발점이 산출물일 때만).
+#   v0.6 어휘: ?artifact wf:consumes ?node → consumed_by, ?node wf:produces ?artifact → produces_to
+#   이미 술어 트리플(wf:consumed_by / produces_to / evidence_of)로 단언된 것은 그대로 통과시킨다.
+PREFIX wf: <https://mso.dev/ontology/workflow#>
+CONSTRUCT {
+  ?a wf:consumed_by ?e .
+  ?e wf:produces_to ?b .
+  ?x wf:evidence_of ?y .
+} WHERE {
+  {
+    ?s a wf:Stream ; wf:streamType "consumed_by" ; wf:from ?a ; wf:to ?e .
+  } UNION {
+    ?s a wf:Rail ; wf:railType ?rt ; wf:from ?a ; wf:to ?e .
+    FILTER (?rt IN ("reads", "measured_by"))
+    FILTER NOT EXISTS { ?a a wf:Execution . }   # Execution→Execution Rail(위임 쌍 등)은 공급망이 아니다
+  } UNION {
+    ?a wf:consumed_by ?e .
+  } UNION {
+    ?a wf:consumes ?e .
+  } UNION {
+    ?s a wf:Stream ; wf:streamType "produces_to" ; wf:from ?e ; wf:to ?b .
+  } UNION {
+    ?e wf:produces_to ?b .
+  } UNION {
+    ?e wf:produces ?b .
+  } UNION {
+    ?s a wf:Stream ; wf:streamType "evidence_of" ; wf:from ?x ; wf:to ?y .
+  } UNION {
+    ?x wf:evidence_of ?y .
+  }
+}

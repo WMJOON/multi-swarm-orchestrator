@@ -1,0 +1,21 @@
+@prefix rdfs: <http://www.w3.org/2000/01/rdf-schema#> .
+@prefix wf: <https://mso.dev/ontology/workflow#> .
+@prefix art: <https://mso.dev/id/demo-textbook/artifact/> .
+@prefix st: <https://mso.dev/id/demo-textbook/stream/> .
+@prefix n: <https://mso.dev/ontology/workflow#node/publish/> .
+# Fictional data. Reads Rail (manuscript -> t1), Eval measured_by the book, a human Decision on the control rail only.
+<https://mso.dev/ontology/workflow#workflow/demo/publish> a wf:Workflow ; wf:label "Publish" ; wf:workflowType "base" ;
+    wf:has n:start , n:t1 , n:e1 , n:d1 , n:end , art:book .
+n:start a wf:Node , wf:Terminal , wf:Start .
+n:end a wf:Node , wf:Terminal , wf:End .
+n:t1 a wf:Node , wf:Execution , wf:Task ; wf:label "Typeset book" .
+n:e1 a wf:Node , wf:Execution , wf:Eval ; wf:label "Check layout" ; wf:hasSubject "system" .
+n:d1 a wf:Node , wf:Execution , wf:Decision ; wf:label "Approve print" ; wf:hasSubject "human" .
+art:book a wf:Node , wf:Artifact ; wf:label "Book PDF" ; wf:author "layout tool" .
+<https://mso.dev/ontology/workflow#rail/publish/r1> a wf:Edge , wf:Rail ; wf:from n:start ; wf:to n:t1 ; wf:railType "default" .
+<https://mso.dev/ontology/workflow#rail/publish/r2> a wf:Edge , wf:Rail ; wf:from art:manuscript ; wf:to n:t1 ; wf:railType "reads" .
+<https://mso.dev/ontology/workflow#rail/publish/r3> a wf:Edge , wf:Rail ; wf:from n:t1 ; wf:to n:e1 ; wf:railType "default" .
+<https://mso.dev/ontology/workflow#rail/publish/r4> a wf:Edge , wf:Rail ; wf:from art:book ; wf:to n:e1 ; wf:railType "measured_by" .
+<https://mso.dev/ontology/workflow#rail/publish/r5> a wf:Edge , wf:Rail ; wf:from n:e1 ; wf:to n:d1 ; wf:railType "default" .
+<https://mso.dev/ontology/workflow#rail/publish/r6> a wf:Edge , wf:Rail ; wf:from n:d1 ; wf:to n:end ; wf:railType "default" .
+st:p1 a wf:Edge , wf:Stream ; wf:from n:t1 ; wf:to art:book ; wf:streamType "produces_to" .

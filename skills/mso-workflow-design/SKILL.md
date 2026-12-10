@@ -16,7 +16,7 @@ description: >
   (4) user/agent decision subject 명시,
   (5) 모듈 간 dependencies 선언.
 metadata:
-  version: "0.14.4"
+  version: "0.14.5"
 ---
 
 # MSO Workflow Design v2
@@ -291,7 +291,7 @@ art:publishedReport_c2 a wf:ArtifactConvention ;                        # 2026-0
 - **템플릿**: 변수는 `[name]`. 정규식이 아니라 템플릿이라 agent 가 이름을 **만들 수** 있고, 검증기가 정규식으로 컴파일해 **검사**한다. 같은 변수는 두 템플릿에서 같은 값(역참조)이다. 변수는 `wf:hasParam` 으로 선언하고 형식은 `wf:paramType`(DateYmd, MonthYm, Slug, ProjectId, Hash, Integer, AnyToken) 또는 `wf:paramRegex` 중 정확히 하나다. 선언 없는 `[변수]` 는 Violation.
 - **consumerType**: `Machine`(agent 친화) | `Hybrid` | `Human`(사람 친화) 중 정확히 하나. 유형(`wf:hasArtifactType`: KnowledgeStore, EventStore, LocalDatabase, Tool = Machine / Table, Document = Hybrid / Media = Human)의 audience 는 기본값이다. 소비 Execution 의 `hasSubject` 와 교차 점검한다.
 - **producer/consumer 는 저장하지 않고 Stream 에서 도출**한다. 소비하는데 생산자가 없으면 Violation(`wf:externalSource true` 면제), 생산하는데 소비자가 없으면 Violation(사람이 소비하면 `hasSubject human` Execution 으로). 어떤 Stream 도 쓰지 않는 등록 artifact 와 미등록 artifact 를 가리키는 Stream 은 Warning.
-- **계보 조회**: `references/queries/artifact-lineage.rq` 를 registry 와 workflow ABox 를 합친 그래프에 실행하면 "어떤 artifact 가 어떤 Execution 을 거쳐 어떤 artifact 가 되는가"를 얻는다. 소비 프로젝트가 `main → main_vN → published` 같은 단계를 workflow 로 정의하면 이 질의로 계보를 얻는다.
+- **계보 조회**: `references/queries/artifact-lineage.rq` 를 registry 와 workflow ABox 를 합친 그래프에 실행하면 "어떤 artifact 가 어떤 Execution 을 거쳐 어떤 artifact 가 되는가"를 얻는다. 소비 프로젝트가 `main → main_vN → published` 같은 단계를 workflow 로 정의하면 이 질의로 계보를 얻는다. 여러 단계의 영향·원인은 `wf_resolve.py impact`/`cause`(아래 '노드·워크플로 해석')를 쓴다.
 - **어휘 위치**: `references/tbox/workflow-artifact-layer-tbox.ttl`(손 유지, `workflow-tbox-v07.ttl` 은 GENERATED 라 건드리지 않는다), `references/shapes/workflow-artifact-layer-shapes.ttl`. registry 는 `agent-context/index/*.abox.ttl` 전체의 합집합(파일 분할·이동 자유, 같은 IRI 를 다르게 정의하면 Violation; `validate_artifact_layer.py --registry` 는 여러 번 지정 가능), IRI 는 `https://mso.dev/id/<project>/artifact/<name>`.
 
 ```bash
@@ -630,7 +630,17 @@ python3 scripts/wf_resolve.py resolve --repo <저장소> --iri <IRI> [--step N] 
 python3 scripts/wf_resolve.py list  --repo <저장소>
 python3 scripts/wf_resolve.py find  --repo <저장소> <label 일부>
 python3 scripts/wf_resolve.py check --repo <저장소> --iri <IRI> ...   # 해석 안 되면 종료 코드 1
+python3 scripts/wf_resolve.py impact --repo <저장소> --iri <Artifact IRI> [--format json|brief]  # 오류 전파 범위
+python3 scripts/wf_resolve.py cause  --repo <저장소> --iri <Artifact IRI> [--format json|brief]  # 원인 역추적
 ```
+
+- **오류 전파 (`impact`·`cause`, pyoxigraph 필요)**: `references/queries/stream-projection.rq` 가 정본 Stream(과 Rail
+  `reads`·`measured_by`, v0.6 `consumes`·`produces`)을 술어 트리플로 메모리 투영하고, `artifact-impact.rq`·
+  `artifact-root-cause.rq` 가 그 위에서 `(wf:consumed_by/wf:produces_to|wf:evidence_of)+` 로 여러 단계를 따라간다.
+  Stream 과 Rail 이 `wf:from`/`wf:to` 를 같이 써서 투영 없이 경로를 걸면 제어 흐름으로 새기 때문이다. 정본
+  `.abox.ttl` 만 읽고 추론기·`.inferred.ttl` 은 필요 없다. 단위는 Execution 이다(입력 하나만 틀려도 그 Execution 의
+  모든 출력을 영향으로 본다). `cause` 는 생산자가 없는 상류를 원천(`origin`)으로 표시하고 주체는 `wf:hasSubject`
+  (없으면 self)·`wf:subjectDetail`, 산출물은 `wf:author` 로 보인다. IRI 가 그래프에 없으면 종료 코드 1.
 
 - 종류: `workflow` | `execution-task` | `decision` | `eval` | `event`. 절차 문구는 `wf:instruction` →
   `wf:description` → `wf:decisionCriteria` 순으로 고른다.

@@ -1,0 +1,10 @@
+@prefix rdfs: <http://www.w3.org/2000/01/rdf-schema#> .
+@prefix wf: <https://mso.dev/ontology/workflow#> .
+@prefix art: <https://mso.dev/id/demo-textbook/artifact/> .
+# Fictional data. v0.6 vocabulary: the book is consumed (wf:consumes) by an archive step that wf:produces an archive.
+<https://mso.dev/ontology/workflow#workflow/legacy/archive> a wf:Workflow ; rdfs:label "Archive" ;
+    wf:hasNode <https://mso.dev/ontology/workflow#node/archive/s1> .
+<https://mso.dev/ontology/workflow#node/archive/s1> a wf:Node , wf:Step ; rdfs:label "Archive book" ;
+    wf:produces art:archive .
+art:book wf:consumes <https://mso.dev/ontology/workflow#node/archive/s1> .
+art:archive a wf:Node , wf:Artifact ; rdfs:label "Archive bundle" .

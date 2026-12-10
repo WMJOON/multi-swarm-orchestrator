@@ -1,3 +1,21 @@
+## v0.18.6 (2026-12-11) — 산출물 오류 전파 질의(영향 범위·원인 역추적)
+
+### Added
+
+- **오류 전파 질의** (`mso-workflow-design` 0.14.5): 산출물 하나가 틀렸을 때 다시 해야 할 하류 산출물·Execution(영향 범위)과, 산출물이 기대는 상류 산출물·생산 Execution·주체(원인 역추적)를 여러 단계로 구한다. 정본 `*.abox.ttl` 만 읽고 추론기·`.inferred.ttl` 은 필요 없다.
+  - `references/queries/stream-projection.rq`: Stream(`consumed_by`·`produces_to`·`evidence_of`), Rail `reads`·`measured_by`(출발점이 Execution 이 아닐 때), v0.6 `consumes`·`produces` 를 술어 트리플로 메모리 투영한다. Stream 과 Rail 이 `wf:from`/`wf:to` 를 같이 써서 투영 없이 경로를 걸면 제어 흐름(default Rail)을 타고 무관한 Task 로 샌다.
+  - `references/queries/artifact-impact.rq`·`artifact-root-cause.rq`: 투영 위에서 `(wf:consumed_by/wf:produces_to|wf:evidence_of)+` 로 따라간다. 순환이 있어도 끝난다. 원인 쪽은 생산자가 없는 상류를 원천(`origin`)으로 표시하고, 주체는 `wf:hasSubject`(없으면 self)·`wf:subjectDetail`, 산출물은 `wf:author` 로 보인다. `.inferred.ttl` 을 쓰는 짧은 변형(`wf:evidence_of+`)은 주석으로 둔다.
+  - `wf_resolve.py impact|cause --repo R --iri <Artifact IRI> [--format json|brief]`: 위 질의를 pyoxigraph 로 실행한다(이 두 명령만 pyoxigraph 필요). IRI 가 그래프에 없으면 종료 코드 1.
+- 시험 8건(`test_error_propagation.py`, 가상 '교재 제작' workflow 3개 + v0.6 노드: workflow 경계·분기·합류, 제어 Rail 누출 없음, Execution 단위, 원인·원천·주체, 순환 종료, CLI, `.rq` 단독 실행, Execution 출발 Rail 제외). 수정 전 코드에서 기능 시험 7건 실패.
+- 총 리스크(재실행·후속 승인 단계의 시간·비용 합) 산출은 설계 초안, 미구현.
+
+### 알려진 한계
+
+- 단위가 Execution 이다. 입력 하나만 틀려도 그 Execution 의 모든 출력을 영향으로 본다(의도한 과대 근사, 시험으로 고정). 산출물 단위로 좁히려면 명시 `evidence_of` 가 필요하다.
+- v0.7 Execution 에는 사람 단위 담당자(owner) 속성이 없어 주체는 `hasSubject`·`subjectDetail`·`author` 로만 보인다.
+- v0.6 `wf:measures`·`wf:check`(Eval 입력)는 투영하지 않는다.
+- artifact registry(`agent-context/index/*.abox.ttl`)는 읽지 않는다(`wf_resolve` 의 기존 범위 `agent-context/workflow/**/*.abox.ttl`).
+
 ## v0.18.5 (2026-12-11) — artifact-stream-report 의 v0.7 artifact 이름·유형을 artifact registry 에서
 
 ### Fixed

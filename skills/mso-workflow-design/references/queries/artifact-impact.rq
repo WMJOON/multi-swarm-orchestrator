@@ -1,0 +1,33 @@
+# 오류 전파 범위: ?changed 산출물이 틀렸을 때 영향받는 하류 산출물과 다시 실행할 Execution.
+#
+# 입력: 정본 그래프 + stream-projection.rq 의 CONSTRUCT 결과를 한 그래프로(label·소속은 정본에서 읽는다).
+#   정본 .abox.ttl 만으로 충분하고 추론기·.inferred.ttl 은 필요 없다.
+# ?changed 바인딩: wf_resolve.py impact --iri (pyoxigraph substitutions) 또는 단독 실행 시
+#   VALUES ?changed { <https://.../artifact/raw-notes> } 를 WHERE 첫 줄에 넣는다. 바인딩하지 않으면 모든 항이 시작점이 된다.
+#
+# 한 단계 = 소비(wf:consumed_by) 후 생산(wf:produces_to), 또는 명시 근거(wf:evidence_of). `*`/`+` 는 집합 의미라
+# 순환이 있어도 끝난다. 단위는 Execution 이다: 입력 X·Y 를 소비해 P·Q 를 만드는 Execution 은 X 만 틀려도
+# P·Q 를 모두 영향으로 본다(과대 근사, 어느 입력이 어느 출력의 근거인지는 명시 evidence_of 로만 좁힌다).
+#
+# 결과: ?kind = "artifact"(영향 산출물) | "execution"(재실행 대상). ?workflow 는 소속 workflow(v0.7 wf:has / wf:inWorkflow, v0.6 wf:hasNode).
+#
+# 변형 (.inferred.ttl 을 함께 읽고 투영 없이): materialize_v07 이 넣은 술어 트리플을 바로 쓴다.
+#   SELECT DISTINCT ?affected WHERE { ?changed wf:evidence_of+ ?affected . }
+#   단, D-17 projection 에는 Rail reads / measured_by 가 없고, 자기근거(같은 artifact 소비·생산)는 파생을 생략한다.
+PREFIX wf: <https://mso.dev/ontology/workflow#>
+PREFIX rdfs: <http://www.w3.org/2000/01/rdf-schema#>
+SELECT DISTINCT ?changed ?kind ?node ?label ?workflow WHERE {
+  {
+    ?changed (wf:consumed_by/wf:produces_to|wf:evidence_of)+ ?node .
+    BIND ("artifact" AS ?kind)
+  } UNION {
+    ?changed (wf:consumed_by/wf:produces_to|wf:evidence_of)* ?reached .
+    ?reached wf:consumed_by ?node .
+    BIND ("execution" AS ?kind)
+  }
+  OPTIONAL { ?node rdfs:label ?l1 . }
+  OPTIONAL { ?node wf:label ?l2 . }
+  BIND (COALESCE(?l1, ?l2) AS ?label)
+  OPTIONAL { ?workflow wf:has|wf:hasNode|^wf:inWorkflow ?node . ?workflow a wf:Workflow . }
+}
+ORDER BY ?kind ?node

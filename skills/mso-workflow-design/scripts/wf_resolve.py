@@ -11,10 +11,14 @@ UUG 같은 호출자가 '라벨 → IRI' 까지만 알고, 그 IRI 가 무엇인
   list  --repo R                  저장소의 워크플로(label, iri) 목록
   find  --repo R TEXT             label 에 TEXT 가 들어간 워크플로·실행 노드
   check --repo R --iri IRI ...    해석되지 않는 IRI 가 있으면 종료 코드 1
+  impact --repo R --iri ARTIFACT  산출물이 틀렸을 때 영향받는 하류 산출물과 다시 실행할 Execution
+  cause  --repo R --iri ARTIFACT  산출물이 의존한 상류 산출물(원천 표시), 생산 Execution 과 주체
+      impact·cause 는 references/queries/{stream-projection,artifact-impact,artifact-root-cause}.rq 를
+      pyoxigraph 로 실행한다(정본 *.abox.ttl 만, 추론기 불필요). IRI 가 그래프에 없으면 종료 코드 1.
 
 종류(kind): workflow | execution-task | decision | eval | event | unknown. 구분은 클래스 이름이 아니라
 존재하는 rdf:type 으로 한다. text 는 wf:instruction → wf:description → wf:decisionCriteria 순으로 고른다.
-의존성: rdflib.
+의존성: rdflib. impact·cause 는 pyoxigraph 도 필요하다(다른 명령은 필요 없다).
 """
 from __future__ import annotations
 
@@ -43,6 +47,10 @@ _KINDS = (
 _STEP_TYPES = (WF.Task, WF.Decision, WF.Eval, WF.Execution)
 WORKFLOW_TEXT_LIMIT = 280
 NODE_TEXT_LIMIT = 700
+
+
+QUERIES = Path(__file__).resolve().parent.parent / "references" / "queries"
+PROPAGATION = {"impact": ("artifact-impact.rq", "changed"), "cause": ("artifact-root-cause.rq", "target")}
 
 
 def load_graph(repo: Path | str) -> Graph:
@@ -171,6 +179,69 @@ def brief(r: dict, repo: str | None = None) -> str:
     return head + (f" — {_clip(r['text'], NODE_TEXT_LIMIT)}" if r.get("text") else "")
 
 
+def propagation_store(repo: Path | str):
+    """정본 ABox 를 pyoxigraph Store 에 싣고 stream-projection.rq 의 술어 트리플을 더한다."""
+    try:
+        import pyoxigraph as ox
+    except ImportError:  # pragma: no cover
+        raise SystemExit("[ERROR] impact/cause 는 pyoxigraph 가 필요하다 (pip install pyoxigraph)")
+    store = ox.Store()
+    for f in sorted(Path(repo).glob(WORKFLOW_GLOB)):
+        try:
+            store.load(path=str(f), format=ox.RdfFormat.TURTLE)
+        except Exception:
+            continue  # load_graph 와 같다: 깨진 ABox 하나가 전체 조회를 막지 않게 한다
+    projection = (QUERIES / "stream-projection.rq").read_text(encoding="utf-8")
+    store.extend([ox.Quad(t.subject, t.predicate, t.object) for t in store.query(projection)])
+    return store
+
+
+def propagation(repo: Path | str, iri: str, which: str) -> list[dict] | None:
+    """which = impact | cause. IRI 가 그래프에 없으면 None (길이 0 경로가 자기 자신을 내는 것을 막는다)."""
+    import pyoxigraph as ox
+    store = propagation_store(repo)
+    node = ox.NamedNode(iri)
+    if next(store.quads_for_pattern(node, None, None), None) is None and \
+            next(store.quads_for_pattern(None, None, node), None) is None:
+        return None
+    qfile, var = PROPAGATION[which]
+    solutions = store.query((QUERIES / qfile).read_text(encoding="utf-8"), substitutions={ox.Variable(var): node})
+    names = [v.value for v in solutions.variables]
+    rows = []
+    for sol in solutions:
+        row = {}
+        for name in names:
+            term = sol[name]
+            if term is not None:
+                row[name] = term.value
+        rows.append(row)
+    return rows
+
+
+def _cmd_propagation(a) -> int:
+    rows = propagation(a.repo, a.iri, a.cmd)
+    if rows is None:
+        print(json.dumps({"found": False, "iri": a.iri}, ensure_ascii=False) if a.format == "json" else f"[없음] {a.iri}")
+        return 1
+    if a.format == "json":
+        print(json.dumps({"found": True, "iri": a.iri, "rows": rows}, ensure_ascii=False, indent=2))
+        return 0
+    title = {"impact": "영향", "cause": "원인"}[a.cmd]
+    print(f"[{title}] {a.iri}")
+    for r in rows:
+        extra = []
+        if r.get("origin") == "true":
+            extra.append("원천")
+        if r.get("subject"):
+            extra.append(f"주체 {r['subject']}" + (f"({r['subjectDetail']})" if r.get("subjectDetail") else ""))
+        if r.get("author"):
+            extra.append(f"작성 {r['author']}")
+        if r.get("workflow"):
+            extra.append(f"워크플로 {r['workflow']}")
+        print(f"  {r['kind']:9} {r.get('label') or r['node']}" + (f"  [{', '.join(extra)}]" if extra else ""))
+    return 0
+
+
 def _cmd_resolve(a) -> int:
     g = load_graph(a.repo)
     r = resolve(g, a.iri, a.step)
@@ -216,6 +287,9 @@ def main(argv=None) -> int:
     p = sub.add_parser("find"); p.add_argument("--repo", required=True); p.add_argument("text"); p.set_defaults(fn=_cmd_find)
     p = sub.add_parser("check"); p.add_argument("--repo", required=True)
     p.add_argument("--iri", action="append", required=True); p.set_defaults(fn=_cmd_check)
+    for name in PROPAGATION:
+        p = sub.add_parser(name); p.add_argument("--repo", required=True); p.add_argument("--iri", required=True)
+        p.add_argument("--format", choices=("json", "brief"), default="json"); p.set_defaults(fn=_cmd_propagation)
     a = ap.parse_args(argv)
     return a.fn(a)
 
