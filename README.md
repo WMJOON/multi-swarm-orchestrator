@@ -27,6 +27,9 @@ Claude Code, Codex 같은 provider runtime을 대체하지 않는다. 그 위에
 **4. 관측·artifact 점검이 v0.7 어휘를 읽는다.**
 `observe_graph.py` 의 artifact-stream-report·subgraph index 는 `wf:has` 멤버로 scope 를, Stream·Rail(`reads`·`measured_by`)로 입출력을 집계하고, `check_artifact_index.py` 는 locator 없는 Artifact 를 IRI id 로 registry 와 맞춘다(v0.18.4).
 
+**5. artifact 보고서가 registry 이름·유형을 쓴다.**
+artifact-stream-report 는 v0.7 artifact 의 이름·유형을 artifact registry(`agent-context/index/*.abox.ttl`)의 id·label·`wf:hasArtifactType` 으로 적고, 등록되지 않은 artifact 는 IRI 로컬 이름과 `unregistered` 로 표시한다(v0.18.5).
+
 **범위 밖**: 다른 프로젝트에 복사된 훅 사본은 각 프로젝트에서 갱신한다. 패치 변경(v0.18.x)은 [changelog](docs/changelog.md)에 있다.
 
 ### 이전 마이너 버전

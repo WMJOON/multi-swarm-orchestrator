@@ -1,0 +1,26 @@
+@prefix wf: <https://mso.dev/ontology/workflow#> .
+@prefix art: <https://mso.dev/id/demo-kitchen/artifact/> .
+@prefix n: <https://mso.dev/ontology/workflow#node/kitchen/> .
+@prefix st: <https://mso.dev/id/demo-kitchen/stream/> .
+# Fictional v0.7 workflow. Registered: ingredient-prices (Table, external input), cost-calculator (Tool, Rail reads),
+# menu-draft (Document, no registry label), recipe-log (EventStore). Unregistered: plating-notes (workflow label only),
+# photo-set (unregistered, explicit wf:artifactType "media").
+<https://mso.dev/ontology/workflow#workflow/demo/kitchen> a wf:Workflow ; wf:label "Kitchen" ; wf:workflowType "base" ;
+    wf:has n:start , n:t1 , n:t2 , n:end .
+n:start a wf:Node , wf:Terminal , wf:Start .
+n:end a wf:Node , wf:Terminal , wf:End .
+n:t1 a wf:Node , wf:Execution , wf:Task ; wf:label "Price menu" ; wf:hasSubject "model" .
+n:t2 a wf:Node , wf:Execution , wf:Task ; wf:label "Plate dishes" ; wf:hasSubject "human" .
+art:menu-draft wf:label "Menu draft (workflow label)" .
+art:plating-notes a wf:Artifact ; wf:label "Plating notes" .
+art:photo-set a wf:Artifact ; wf:label "Dish photos" ; wf:artifactType "media" .
+<https://mso.dev/ontology/workflow#rail/kitchen/r1> a wf:Edge , wf:Rail ; wf:from n:start ; wf:to n:t1 ; wf:railType "default" .
+<https://mso.dev/ontology/workflow#rail/kitchen/r2> a wf:Edge , wf:Rail ; wf:from n:t1 ; wf:to n:t2 ; wf:railType "default" .
+<https://mso.dev/ontology/workflow#rail/kitchen/r3> a wf:Edge , wf:Rail ; wf:from n:t2 ; wf:to n:end ; wf:railType "default" .
+<https://mso.dev/ontology/workflow#rail/kitchen/r4> a wf:Edge , wf:Rail ; wf:from art:cost-calculator ; wf:to n:t1 ; wf:railType "reads" .
+st:k1 a wf:Edge , wf:Stream ; wf:from art:ingredient-prices ; wf:to n:t1 ; wf:streamType "consumed_by" .
+st:k2 a wf:Edge , wf:Stream ; wf:from n:t1 ; wf:to art:menu-draft ; wf:streamType "produces_to" .
+st:k3 a wf:Edge , wf:Stream ; wf:from art:menu-draft ; wf:to n:t2 ; wf:streamType "consumed_by" .
+st:k4 a wf:Edge , wf:Stream ; wf:from n:t2 ; wf:to art:plating-notes ; wf:streamType "produces_to" .
+st:k5 a wf:Edge , wf:Stream ; wf:from n:t2 ; wf:to art:photo-set ; wf:streamType "produces_to" .
+st:k6 a wf:Edge , wf:Stream ; wf:from n:t1 ; wf:to art:recipe-log ; wf:streamType "produces_to" .

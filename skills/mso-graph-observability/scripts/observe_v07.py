@@ -153,8 +153,12 @@ def scope_members(g: Graph) -> dict[str, set[URIRef]]:
     return out
 
 
-def artifact_io(g: Graph) -> dict[URIRef, list[tuple[URIRef, str]]]:
-    """Execution → [(Artifact, "produces"|"consumes")] — Stream 과 소비 Rail 에서 모은다."""
+def artifact_io(g: Graph, known_artifacts: set | None = None) -> dict[URIRef, list[tuple[URIRef, str]]]:
+    """Execution → [(Artifact, "produces"|"consumes")] — Stream 과 소비 Rail 에서 모은다.
+
+    소비 Rail 의 출발점은 workflow 그래프에서 wf:Artifact 로 선언됐거나 known_artifacts(artifact registry 에
+    등록된 IRI)에 있어야 한다. registry 에만 선언된 artifact 를 Rail reads 로 읽는 경우를 위해서다."""
+    known_artifacts = known_artifacts or set()
     out: dict[URIRef, list[tuple[URIRef, str]]] = {}
     for edge in streams(g):
         if edge["type"] == "produces_to" and is_execution(g, edge["from"]) and not is_execution(g, edge["to"]):
@@ -163,7 +167,7 @@ def artifact_io(g: Graph) -> dict[URIRef, list[tuple[URIRef, str]]]:
             out.setdefault(edge["to"], []).append((edge["from"], "consumes"))
     for edge in rails(g):
         if edge["type"] in CONSUMING_RAIL_TYPES and is_execution(g, edge["to"]) \
-                and (edge["from"], RDF.type, WF.Artifact) in g:
+                and ((edge["from"], RDF.type, WF.Artifact) in g or edge["from"] in known_artifacts):
             out.setdefault(edge["to"], []).append((edge["from"], "consumes"))
     return out
 

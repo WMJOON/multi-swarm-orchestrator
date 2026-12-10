@@ -1,3 +1,24 @@
+## v0.18.5 (2026-12-11) — artifact-stream-report 의 v0.7 artifact 이름·유형을 artifact registry 에서
+
+### Fixed
+
+- **v0.7 artifact 표시** (`mso-graph-observability` 0.12.3): `artifact-stream-report.md` 가 locator 없는 v0.7 artifact 를 `deliverable:<해시>` 로, 유형을 모두 `document` 로 적었다(label 문자열로 유형을 추론했기 때문). 이제 artifact registry(`agent-context/index/*.abox.ttl` 합집합의 `wf:RegisteredArtifact`, `validate_artifact_layer` 와 같은 범위)를 읽어 이름 = registry id(IRI 로컬 이름, `check_artifact_index.artifact_id` 와 같은 규칙), Detail = registry label(없으면 workflow label), 유형 = `wf:hasArtifactType` 으로 적는다.
+- **registry 에만 선언된 artifact 의 Rail `reads` 입력 누락**: `observe_v07.artifact_io` 가 Rail 출발점을 workflow 그래프의 `wf:Artifact` 선언으로만 판정해, registry 에만 선언된 artifact 를 읽는 입력이 빠졌다. registry IRI 도 artifact 로 본다(`artifact_io(g, known_artifacts)`, 인자 없으면 기존 동작).
+
+### Added
+
+- **유형 `unregistered`**: registry 에 없고 `wf:artifactType` 도 없는 v0.7 artifact 는 IRI 로컬 이름 + 유형 `unregistered`, 힌트 `unregistered artifact`(제안: registry 등록 또는 `wf:artifactType` 선언)로 적고, Summary 에 미등록 수 한 줄을 더한다(v0.7 에만 나온다). label 로 유형을 추측하지 않는 이유: 추측이 이번 결함(모두 document)의 원인이었고, 미등록은 registry 정비 대상이라는 신호가 더 유용하다.
+- `load_artifact_registry`(pyoxigraph SPARQL, 없으면 rdflib 같은 질의). 시험 4건(`test_artifact_report_v07.py`, 가상 '주방' workflow + registry Table·Tool·Document·EventStore, 미등록 2개): 수정 전 코드에서 4건 모두 실패.
+
+### 알려진 한계
+
+- 미등록이지만 `wf:artifactType` 이 있는 artifact 는 그 유형으로 적히고 미등록 표시가 행에 드러나지 않는다(Summary 미등록 수에도 들어가지 않음).
+- registry 는 `--root` 아래 `agent-context/index/` 만 읽는다. 다른 위치의 registry 는 아직 지정할 수 없다.
+- 미등록 artifact 끼리 IRI 로컬 이름이 같으면(이름공간만 다른 경우) 한 행으로 합쳐진다.
+- v0.7 native 그래프 뷰(`artifact-stream-graph.md`)의 노드 이름은 이번 변경 대상이 아니다.
+- registry 매칭은 전체 IRI 일치다(check_artifact_index 는 로컬 이름 비교). 실사용 저장소에서는 v0.7 artifact 30개 모두 매칭, 미등록 0.
+- 등록 artifact 는 registry 가 locator 보다 우선이라, 같은 locator 의 여러 IRI 를 묶는 v0.18.4 동작이 적용되지 않는다.
+
 ## v0.18.4 (2026-12-10) — observe_graph·check_artifact_index v0.7 어휘(Task·Stream·Rail) 지원
 
 ### Fixed

@@ -1,0 +1,12 @@
+@prefix wf: <https://mso.dev/ontology/workflow#> .
+@prefix rdfs: <http://www.w3.org/2000/01/rdf-schema#> .
+@prefix art: <https://mso.dev/id/demo-kitchen/artifact/> .
+# Fictional artifact registry (recipe kitchen). Table / Tool / Document mixed; menu-draft has no label.
+art:ingredient-prices a wf:Artifact , wf:RegisteredArtifact ; rdfs:label "Ingredient price sheet"@en ;
+    wf:hasArtifactType wf:Table ; wf:consumerType wf:Hybrid ; wf:inModule "kitchen" .
+art:cost-calculator a wf:Artifact , wf:RegisteredArtifact ; rdfs:label "Cost calculator"@en ;
+    wf:hasArtifactType wf:Tool ; wf:consumerType wf:Machine ; wf:inModule "kitchen" .
+art:menu-draft a wf:Artifact , wf:RegisteredArtifact ;
+    wf:hasArtifactType wf:Document ; wf:consumerType wf:Hybrid ; wf:inModule "kitchen" .
+art:recipe-log a wf:Artifact , wf:RegisteredArtifact ; rdfs:label "Recipe log"@en ;
+    wf:hasArtifactType wf:EventStore ; wf:consumerType wf:Machine ; wf:inModule "kitchen" .

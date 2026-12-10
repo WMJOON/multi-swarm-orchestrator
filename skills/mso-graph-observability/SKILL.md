@@ -2,7 +2,7 @@
 name: mso-graph-observability
 description: "MSO의 여러 운영 그래프를 관측한다. workflow/artifact/eval TTL/ABox는 Mermaid Markdown topology/class/property view로 시각화하고, artifact stream 개선 리포트와 work-memory/auditlog/worklog/intent turn graph 분석을 생성한다."
 metadata:
-  version: "0.12.2"
+  version: "0.12.3"
 ---
 
 # MSO Graph Observability
@@ -16,6 +16,11 @@ metadata:
 > 있는 workflow의 `wf:has` Execution 멤버(Start/End/Artifact 제외), 생산 = Stream `produces_to`,
 > 소비 = Stream `consumed_by` + Rail `reads`/`measured_by`(`evidence_of` 제외). Artifact는 `wf:locator`로,
 > 없으면 IRI로 묶는다 (`observe_v07.scope_members`·`artifact_io`).
+> v0.7 artifact의 이름·유형은 artifact registry(`agent-context/index/*.abox.ttl`의 `wf:RegisteredArtifact`)에서
+> 읽는다: 이름 = registry id(IRI 로컬 이름), Detail = registry label(없으면 workflow label), 유형 =
+> `wf:hasArtifactType`(Table→table, Tool→tool, EventStore→event_store ...). registry에 없으면 IRI 로컬 이름과
+> 유형 `unregistered`(힌트 `unregistered artifact`)로 적는다. TTL의 `wf:artifactType` 명시값은 어느 경우든 우선한다.
+> registry에만 선언된 artifact를 Rail `reads`로 읽어도 입력으로 센다. v0.6 어휘 출력은 바뀌지 않는다.
 
 MSO의 **그래프 관측 레이어**다. `mso-workflow-design`이 workflow/artifact/eval TTL ABox를 설계 원본으로 관리하고 `mso-work-memory`가 작업 기억과 로그를 축적한다면, 이 스킬은 그 그래프들을 읽어 사람이 운영 상태를 빠르게 파악할 수 있는 뷰와 개선 리포트를 만든다.
 

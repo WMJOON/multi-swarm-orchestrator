@@ -520,8 +520,61 @@ def register_data_ref(
         registry.setdefault(key, ref)
 
 
+REGISTERED_PREFIX = "registered:"  # data_registry 안에서 artifact registry 항목의 키 접두사(locator 가 비어 locator 매칭에는 쓰이지 않는다)
+
+
+def _camel_to_snake(name: str) -> str:
+    return re.sub(r"(?<!^)(?=[A-Z])", "_", name).lower()
+
+
+def load_artifact_registry(root: Path) -> dict[str, dict[str, str]]:
+    """artifact 층 registry(agent-context/index/*.abox.ttl 합집합, mso-workflow-design artifact_registry 와 같은 범위)의
+    {IRI: {id, label, artifact_type}}. id 는 IRI 로컬 이름(check_artifact_index.artifact_id 와 같은 규칙),
+    artifact_type 은 wf:hasArtifactType 을 observe 어휘(table, tool, document, event_store ...)로 옮긴 값."""
+    index_dir = root / "agent-context" / "index"
+    files = sorted(p for p in index_dir.glob("*.abox.ttl") if p.is_file()) if index_dir.is_dir() else []
+    if not files:
+        return {}
+    query = """PREFIX wf: <https://mso.dev/ontology/workflow#>
+PREFIX rdfs: <http://www.w3.org/2000/01/rdf-schema#>
+SELECT ?a (SAMPLE(?l) AS ?label) (SAMPLE(?t) AS ?type) WHERE {
+  ?a a wf:RegisteredArtifact . OPTIONAL { ?a rdfs:label ?l } OPTIONAL { ?a wf:hasArtifactType ?t }
+} GROUP BY ?a"""
+    rows: list[tuple[str, str, str]] = []
+    try:
+        import pyoxigraph as ox
+        store = ox.Store()
+        for f in files:
+            try:
+                store.load(path=str(f), format=ox.RdfFormat.TURTLE)
+            except Exception:
+                continue  # 깨진 registry 파일 하나가 관측 전체를 막지 않게 한다
+        for sol in store.query(query):
+            rows.append(tuple(sol[k].value if sol[k] is not None else "" for k in ("a", "label", "type")))
+    except ImportError:  # pyoxigraph 가 없으면 rdflib 로 같은 질의를 돌린다
+        g = Graph()
+        for f in files:
+            try:
+                g.parse(f, format="turtle")
+            except Exception:
+                continue
+        rows = [tuple(str(v) if v is not None else "" for v in r) for r in g.query(query)]
+    out: dict[str, dict[str, str]] = {}
+    for iri, label, type_iri in rows:
+        type_name = _camel_to_snake(type_iri.rsplit("#", 1)[-1]) if type_iri else ""
+        out[iri] = {
+            "id": iri.rstrip("/").rsplit("/", 1)[-1].rsplit("#", 1)[-1],
+            "label": label,
+            "artifact_type": type_name if type_name in ARTIFACT_TYPES else "",
+        }
+    return out
+
+
 def load_data_registry(root: Path) -> dict[str, dict[str, str]]:
-    registry: dict[str, dict[str, str]] = {}
+    registry: dict[str, dict[str, str]] = {
+        f"{REGISTERED_PREFIX}{iri}": {**entry, "locator": "", "source": "artifact_registry"}
+        for iri, entry in load_artifact_registry(root).items()
+    }
     index_path = next((path for path in index_candidates(root) if path.exists()), None)
     if index_path is None:
         return registry
@@ -1463,16 +1516,51 @@ def markdown_cell(value: str | None, max_len: int = 96) -> str:
     return text.replace("|", "\\|") or "-"
 
 
+UNREGISTERED = "unregistered"  # v0.7 artifact 가 registry 에 없고 wf:artifactType 도 없을 때의 유형 표시
+
+
+def registered_artifacts(data_registry: dict[str, dict[str, str]]) -> set[URIRef]:
+    return {URIRef(k[len(REGISTERED_PREFIX):]) for k in data_registry if k.startswith(REGISTERED_PREFIX)}
+
+
 def v07_artifact_ref(graph: Graph, artifact: URIRef, data_registry: dict[str, dict[str, str]]) -> dict[str, str]:
-    """v0.7 Artifact → data ref. wf:locator 가 있으면 locator 로 묶고(같은 파일을 가리키는 여러 IRI가
-    한 데이터 노드가 된다), 없으면 Artifact IRI/label 로 둔다."""
+    """v0.7 Artifact → data ref. 우선순위:
+    1) artifact registry 에 등록된 IRI → id = registry id(IRI 로컬 이름), 유형 = wf:hasArtifactType,
+       detail = registry label(없으면 workflow label).
+    2) wf:locator 가 있으면 locator 로 묶는다(같은 파일을 가리키는 여러 IRI 가 한 데이터 노드, index 매칭).
+    3) 미등록 → id = IRI 로컬 이름, 유형 = wf:artifactType 이 있으면 그 값, 없으면 'unregistered'.
+    어느 경우든 TTL 의 wf:artifactType 명시값이 우선한다(apply_explicit_artifact_type 규칙 그대로)."""
+    explicit = explicit_artifact_type(graph, artifact)
     locator = first_literal(graph, artifact, WF.locator)
-    if locator:
+    workflow_label = preferred_label(graph, artifact)
+    registered = data_registry.get(f"{REGISTERED_PREFIX}{artifact}")
+    if registered:
+        artifact_type = registered.get("artifact_type") or UNREGISTERED
+        location = "artifact registry"
+        aid = registered["id"]
+        detail = registered.get("label") or workflow_label
+    elif locator:
         return apply_explicit_artifact_type(
-            data_ref_for_locator(data_registry, data_type="local_file", locator=locator),
-            explicit_artifact_type(graph, artifact),
+            data_ref_for_locator(data_registry, data_type="local_file", locator=locator), explicit,
         )
-    return artifact_node_data_ref(graph, artifact)
+    else:
+        artifact_type = UNREGISTERED
+        location = "unregistered artifact"
+        aid = str(artifact).rstrip("/").rsplit("/", 1)[-1].rsplit("#", 1)[-1]
+        detail = workflow_label if workflow_label != aid else ""
+    ref = {
+        "key": aid,
+        "id": aid,
+        "data_type": "local_file",
+        "artifact_type": artifact_type,
+        "resource_kind": "data" if artifact_type in MACHINE_NATIVE_ARTIFACTS else "file",
+        "primary_consumer": ARTIFACT_PRIMARY_CONSUMERS.get(artifact_type, "-"),
+        "location": location,
+        "locator": normalize_locator(locator) if locator else "",
+        "detail": detail,
+        "iri": str(artifact),
+    }
+    return apply_explicit_artifact_type(ref, explicit)
 
 
 def v07_node_data(
@@ -1488,7 +1576,7 @@ def v07_node_data(
 def data_keys(graph: Graph, scope: str, data_registry: dict[str, dict[str, str]] | None = None) -> set[str]:
     data_registry = data_registry or {}
     keys: set[str] = set()
-    io = observe_v07.artifact_io(graph)
+    io = observe_v07.artifact_io(graph, registered_artifacts(data_registry))
     for node in workflow_node_terms(graph, scope):
         for ref, _ in v07_node_data(graph, node, data_registry, io):
             keys.add(ref["id"])
@@ -1515,7 +1603,7 @@ def collect_data_streams(
 ) -> dict[str, dict[str, object]]:
     data_registry = data_registry or {}
     streams: dict[str, dict[str, object]] = {}
-    io = observe_v07.artifact_io(graph)  # v0.7 Stream / 소비 Rail (v0.6 그래프에서는 빈 dict)
+    io = observe_v07.artifact_io(graph, registered_artifacts(data_registry))  # v0.7 Stream / 소비 Rail (v0.6 그래프에서는 빈 dict)
     for scope in workflow_scopes(graph):
         refs: dict[str, dict[str, str]] = {}
         producers: dict[str, set[str]] = {}
@@ -1598,7 +1686,10 @@ def build_data_stream_report(
                 consumer for consumer in consumers_by_data.get(data_ref, set()) if not consumer.startswith(f"{scope}:")
             )
             detail = ref.get("detail") or ref.get("locator") or ref.get("location") or ""
-            if external_consumers:
+            if artifact_type == UNREGISTERED:
+                hint = "unregistered artifact"
+                next_action = "register it in agent-context/index (wf:RegisteredArtifact + wf:hasArtifactType) or declare wf:artifactType"
+            elif external_consumers:
                 hint = f"cross-workflow {artifact_type} artifact"
                 next_action = "link the downstream consumer workflow or split the artifact boundary intentionally"
             elif artifact_type in MACHINE_NATIVE_ARTIFACTS:
@@ -1657,6 +1748,9 @@ def build_data_stream_report(
         lines.append(f"- Produced but unconsumed {artifact_type}: {output_by_type.get(artifact_type, 0)}")
     for artifact_type in sorted(ARTIFACT_TYPES):
         lines.append(f"- External input {artifact_type}: {input_by_type.get(artifact_type, 0)}")
+    unregistered = output_by_type.get(UNREGISTERED, 0) + input_by_type.get(UNREGISTERED, 0)
+    if unregistered:  # v0.7 전용 줄. v0.6 출력에는 나타나지 않는다
+        lines.append(f"- Unregistered v0.7 artifacts (not in agent-context/index registry): {unregistered}")
     for hint, count in sorted(by_hint.items()):
         lines.append(f"- {hint}: {count}")
 
