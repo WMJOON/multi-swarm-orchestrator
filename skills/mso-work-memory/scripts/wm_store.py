@@ -41,6 +41,7 @@ TYPE_CLASS = {
     "issue-note": "IssueNote", "agent-decision": "AgentDecision", "user-decision": "UserDecision",
     "alternatives-record": "AlternativesRecord", "trouble-shooting": "TroubleShooting", "release-note": "ReleaseNote",
     "episode": "Episode", "pattern": "Pattern", "principle": "Principle", "auditlog": "AuditLog", "worklog": "WorkLog",
+    "execution-step": "ExecutionStep", "workflow-run": "WorkflowRun", "run-evaluation": "RunEvaluation",
 }
 RELATION_PREDICATE = {
     "raised": "raised", "followed-by": "followedBy", "resolved-by": "resolvedBy", "caused-by": "causedBy",
@@ -55,6 +56,7 @@ _REL_BY_PRED = {WM + v: k for k, v in RELATION_PREDICATE.items()}
 # 알려진 한계: `PR-1234` 처럼 4자리 이상 숫자인 외부 참조는 entry id 로 보인다.
 _ENTRY_ID_RE = re.compile(
     r"^(?:(?:IN|AD|UD|AR|TS|RN|EP|PT|PR)-(?:\d{4,}|[0-9a-f]{12})"
+    r"|(?:EX|WR|EV)-[0-9a-f]{12}"   # v0.19.0 실행 이력
     r"|AU-\d{8}-\d{6}(?:-[0-9a-f]+)?"
     r"|WL-(?:\d{8}-\d{6}|\d{4}-\d{2}-\d{2}(?:-\d{6})?))$")   # WL-20260601-133456(실제 기록) · WL-2026-06-01
 _CONFLICT_COPY_RE = re.compile(r"\s\d+$")   # iCloud 충돌 복제본: "user-decision 2.nt"

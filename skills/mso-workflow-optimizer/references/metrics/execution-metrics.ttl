@@ -1,0 +1,71 @@
+# v0.19.0 후보 (사용자 결정 UD-01a28f3e4fe4: optimizer 소유 met:). H-05~H-16 은 미결이며 Codex 초안 권장안을 잠정 적용했다.
+# 근거: planning/mso-v0.19.0-ADVISOR-tbox-draft.md
+@prefix met: <https://mso.dev/ontology/metric#> .
+@prefix kpi: <https://mso.dev/id/metric/> .
+@prefix rdfs: <http://www.w3.org/2000/01/rdf-schema#> .
+
+kpi:TraceCoverage-v1
+    a met:MetricDefinition ;
+    rdfs:label "기록 추적 커버리지"@ko ;
+    met:definitionVersion "1.0.0" ;
+    met:unit "ratio" ;
+    met:denominatorBasis met:AllEligibleEntries ;
+    met:requiresIndependentEvaluation false ;
+    met:requiresInitialHumanJudgment false ;
+    met:calculationRule
+        "설계 노드에 연결된 적격 기록 수 / 전체 적격 기록 수. 저장소 노드 제외." .
+
+kpi:WorkflowSuccessRate-v1
+    a met:MetricDefinition ;
+    rdfs:label "워크플로 성공률"@ko ;
+    met:definitionVersion "1.0.0" ;
+    met:unit "ratio" ;
+    met:denominatorBasis met:EvaluatedRuns ;
+    met:requiresIndependentEvaluation false ;
+    met:requiresInitialHumanJudgment false ;
+    met:calculationRule
+        "eval_status=success 건수 / eval_status가 success 또는 failure인 건수." .
+
+kpi:EvaluationCoverage-v1
+    a met:MetricDefinition ;
+    rdfs:label "평가 커버리지"@ko ;
+    met:definitionVersion "1.0.0" ;
+    met:unit "ratio" ;
+    met:denominatorBasis met:AllRuns ;
+    met:requiresIndependentEvaluation false ;
+    met:requiresInitialHumanJudgment false ;
+    met:calculationRule
+        "평가 완료 실행 수 / 전체 실행 수." .
+
+kpi:DetectionRecall-v1
+    a met:MetricDefinition ;
+    rdfs:label "탐지 재현율"@ko ;
+    met:definitionVersion "1.0.0" ;
+    met:unit "ratio" ;
+    met:denominatorBasis met:IndependentFailures ;
+    met:requiresIndependentEvaluation true ;
+    met:requiresInitialHumanJudgment false ;
+    met:calculationRule
+        "독립 평가로 확인된 실패 중 탐지된 건수 / 독립 평가로 확인된 전체 실패 건수." .
+
+kpi:DecisionTraceCoverage-v1
+    a met:MetricDefinition ;
+    rdfs:label "결정 추적 커버리지"@ko ;
+    met:definitionVersion "1.0.0" ;
+    met:unit "ratio" ;
+    met:denominatorBasis met:IssueNotes ;
+    met:requiresIndependentEvaluation false ;
+    met:requiresInitialHumanJudgment false ;
+    met:calculationRule
+        "TS 또는 UD 로 이어진 IN 수 / 전체 IN 수." .
+
+kpi:RetryAfterFailure-v1
+    a met:MetricDefinition ;
+    rdfs:label "실패 뒤 재실행률 (재작업 대리)"@ko ;
+    met:definitionVersion "1.0.0" ;
+    met:unit "ratio" ;
+    met:denominatorBasis met:AllRuns ;
+    met:requiresIndependentEvaluation false ;
+    met:requiresInitialHumanJudgment false ;
+    met:calculationRule
+        "실패한 명령 뒤 같은 세션에서 같은 명령을 다시 실행한 수 / 실패한 명령 수. 종료 코드가 없으면 not-computable(missing-exit-code)." .

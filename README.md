@@ -1,4 +1,4 @@
-# Multi-Swarm Orchestrator (MSO) v0.18
+# Multi-Swarm Orchestrator (MSO) v0.19
 
 MSO는 **Repository Execution System**이다.
 
@@ -13,42 +13,15 @@ Claude Code, Codex 같은 provider runtime을 대체하지 않는다. 그 위에
 
 > README에는 **현재 마이너 버전의 운영 의미**만 남긴다. 패치와 이전 버전의 상세 변경은 changelog로 이동한다.
 
-### v0.18 (2026-12-04) — 루트 번호 소유 검사, 충돌 사본 차단, optimizer 오탐 정리
+### v0.19 (2026-12-20) — 실행 이력 기록과 지표 어휘
 
-**1. 루트 번호 하나는 폴더 하나만 쓴다.**
-`wf:numberingPattern`(YAML `project.numbering_pattern`)을 선언하면 `sf_node.py inventory` 가 실제 루트 폴더의 번호 중복을 `[NUMBERING]` 으로, `validate` 가 루트 모듈 선언의 번호 중복을 오류로 보고한다. 선언하지 않으면 동작은 그대로다(v0.18.0).
+**1. 워크플로 실행을 work-memory 에 기록한다.**
+`mso-work-memory` 0.18.0 의 `scripts/wm_exec.py` 가 실행 단계(EX-), 실행 1회(WR-), 실행 평가(EV-)를 `execution/<type>.nt` 에 한 줄씩 쓴다. 단계는 끝날 때 한 번 기록하고, 진행 중인 단계는 정본이 아닌 `execution/pending.json` 에 둔다. 평가는 실행 1회당 하나이며 `evaluation_ref` 와 `independent` 를 반드시 적는다. 프로젝트 `schema.yaml` 의 `types:` 에 `execution-step`·`workflow-run`·`run-evaluation` 을 추가해야 쓸 수 있고, 없으면 바로 오류를 낸다. `execution/` 은 `wm_node validate`·optimizer·주입 대상이 아니다(v0.19.0).
 
-**2. 자동 커밋 훅이 iCloud/Finder 충돌 사본을 커밋하지 않는다.**
-`commit-work-memory.sh` 는 새로 추가되는 "이름 2.jsonl", ".gitkeep 2" 같은 파일을 스테이징에서 뺀다. 복사본 설치(`.claude/scripts`, `.codex/scripts`)는 새 훅으로 바꿔야 한다(v0.18.1).
+**2. 지표 정의 어휘 `met:` 를 optimizer 가 소유한다.**
+`mso-workflow-optimizer` 1.1.0 에 `references/tbox/metric-tbox.ttl`, `references/shapes/metric-shapes.ttl`, `references/metrics/execution-metrics.ttl`(TraceCoverage·WorkflowSuccessRate·EvaluationCoverage·DetectionRecall·DecisionTraceCoverage·RetryAfterFailure, 모두 v1)을 추가했다. 분자·분모는 0 이상의 `xsd:integer` 다. optimizer 의 분석 동작은 아직 바뀌지 않았다(v0.19.0).
 
-**3. optimizer 가 서브모듈 경로와 기록 형식 차이에 강해졌다.**
-인용 경로는 기록의 `path_base`, `linked-repos.yaml` 의 `path_bases`, 서브모듈·연관 저장소 루트 순으로 찾는다. 이미 EP 로 분석된 기록은 회고 후보에서 빠지고, `scope` 가 리스트여도 멈추지 않는다. `wm_node relate --prune-invalid` 로 깨진 관계를 지우고, `validate` 는 경로 없이 실행할 수 있다(v0.18.2–v0.18.3).
-
-**4. 관측·artifact 점검이 v0.7 어휘를 읽는다.**
-`observe_graph.py` 의 artifact-stream-report·subgraph index 는 `wf:has` 멤버로 scope 를, Stream·Rail(`reads`·`measured_by`)로 입출력을 집계하고, `check_artifact_index.py` 는 locator 없는 Artifact 를 IRI id 로 registry 와 맞춘다(v0.18.4).
-
-**5. artifact 보고서가 registry 이름·유형을 쓴다.**
-artifact-stream-report 는 v0.7 artifact 의 이름·유형을 artifact registry(`agent-context/index/*.abox.ttl`)의 id·label·`wf:hasArtifactType` 으로 적고, 등록되지 않은 artifact 는 IRI 로컬 이름과 `unregistered` 로 표시한다(v0.18.5).
-
-**6. 산출물 오류의 영향 범위·원인을 질의로 찾는다.**
-`wf_resolve.py impact|cause` 가 Stream·소비 Rail 을 따라 여러 단계를 추적해, 틀린 산출물이 영향을 주는 하류 산출물·다시 할 Execution 과, 산출물이 기대는 상류·원천·주체를 보여 준다(추론기 불필요, v0.18.6).
-
-**7. `wf:version` 이 Workflow 를 Project·Directory 로 바꾸지 않는다.**
-`wf:version` 에 domain 이 두 개(`wf:Project`, `wf:Directory`) 선언돼 있어, RDFS 추론을 돌리면 버전을 단 Workflow·Artifact 가 Project·Directory 로도 분류됐다. domain 을 지우고 SHACL `wf:VersionSubjectShape` 가 허용 대상(Project·Directory·Workflow·Artifact)을 검사한다. 기존 ABox 는 그대로 통과한다(v0.18.7).
-
-**범위 밖**: 다른 프로젝트에 복사된 훅 사본은 각 프로젝트에서 갱신한다. 패치 변경(v0.18.x)은 [changelog](docs/changelog.md)에 있다.
-
-### 이전 마이너 버전
-
-| 버전 | 날짜 | 한 줄 요약 |
-|---|---|---|
-| v0.17 | 2026-11-29 | 워크플로 노드 전이를 그 노드가 속한 저장소의 worklog 에 기록하고, 주입도 그 저장소에서 한다 |
-| v0.16 | 2026-11-18 | work-memory 를 점진적으로 주입하고 TTL 정본으로 옮긴다(N-Triples 정본, SPARQL 질의, 타입별 metadata 명세) |
-| v0.15 | 2026-11-05 | 정본 index 를 TTL 하나로, 디렉터리를 별도 객체로 |
-| v0.14 | 2026-10-07 | TTL 컴파일 제거, optimizer 를 분석 도구로, 관측은 brief 중심 |
-| v0.13 | 2026-10-05 | 여러 저장소를 횡단하는 work-memory 기록·커밋, TTL artifact 층, PROV-O 정렬 주석 |
-
-각 버전의 변경 내용, 업그레이드 방법, 알려진 한계는 [docs/changelog.md](docs/changelog.md)에 있다.
+이전 버전의 변경은 [docs/changelog.md](docs/changelog.md)에 있다.
 
 ## Core Philosophy
 

@@ -61,6 +61,10 @@ wm:ReleaseKind a owl:Class ; rdfs:label "ReleaseKind"@ko .
 <https://mso.dev/id/vocab/releaseKind/release> a wm:ReleaseKind ; rdfs:label "release"@ko .
 <https://mso.dev/id/vocab/releaseKind/rollback> a wm:ReleaseKind ; rdfs:label "rollback"@ko .
 
+wm:EvalStatus a owl:Class ; rdfs:label "EvalStatus"@ko .
+<https://mso.dev/id/vocab/evalStatus/success> a wm:EvalStatus ; rdfs:label "success"@ko .
+<https://mso.dev/id/vocab/evalStatus/failure> a wm:EvalStatus ; rdfs:label "failure"@ko .
+
 # ── 구조화 값(노드) ──
 wm:Option a owl:Class ; rdfs:label "Option"@ko ;
     rdfs:comment "구조화된 metadata 값. IRI 는 <entry IRI>/option/<n>."@ko .
@@ -73,15 +77,33 @@ wm:tradeOff a owl:DatatypeProperty ; rdfs:domain wm:Option ; rdfs:range xsd:stri
 skos:scopeNote a owl:AnnotationProperty .
 
 # ── metadata 프로퍼티 (lowerCamelCase). object = 개체/통제 어휘, datatype = 자유 서술·숫자·날짜·버전 ──
+wm:alarmCount a owl:DatatypeProperty ; rdfs:domain wm:Entry ; rdfs:range xsd:integer .
 wm:alternative a owl:DatatypeProperty ; rdfs:domain wm:Entry ; rdfs:range xsd:string .
 wm:boundary a owl:DatatypeProperty ; rdfs:domain wm:Entry ; rdfs:range xsd:string .
+wm:completedAt a owl:DatatypeProperty ; rdfs:domain wm:Entry ; rdfs:range xsd:dateTime .
 wm:component a owl:DatatypeProperty ; rdfs:domain wm:Entry ; rdfs:range xsd:string .
 wm:confidence a owl:ObjectProperty ; rdfs:domain wm:Entry ; rdfs:range wm:Confidence .
+wm:contextRef a owl:DatatypeProperty ; rdfs:domain wm:Entry ; rdfs:range xsd:string .
 wm:criterion a owl:DatatypeProperty ; rdfs:domain wm:Entry ; rdfs:range xsd:string .
+wm:detectedNode a owl:ObjectProperty ; rdfs:domain wm:Entry ; rdfs:range rdfs:Resource .
+wm:durationMs a owl:DatatypeProperty ; rdfs:domain wm:Entry ; rdfs:range xsd:integer .
+wm:evalStatus a owl:ObjectProperty ; rdfs:domain wm:Entry ; rdfs:range wm:EvalStatus .
+wm:evaluatesRun a owl:ObjectProperty ; rdfs:domain wm:Entry ; rdfs:range wm:Entry .
+wm:evaluationMethod a owl:DatatypeProperty ; rdfs:domain wm:Entry ; rdfs:range xsd:string .
+wm:evaluationRef a owl:DatatypeProperty ; rdfs:domain wm:Entry ; rdfs:range xsd:string .
+wm:evaluator a owl:ObjectProperty ; rdfs:domain wm:Entry ; rdfs:range wm:Agent .
 wm:eventDate a owl:DatatypeProperty ; rdfs:domain wm:Entry ; rdfs:range xsd:dateTime .
+wm:executionMethod a owl:DatatypeProperty ; rdfs:domain wm:Entry ; rdfs:range xsd:string .
+wm:executionSubject a owl:DatatypeProperty ; rdfs:domain wm:Entry ; rdfs:range xsd:string .
+wm:exitCode a owl:DatatypeProperty ; rdfs:domain wm:Entry ; rdfs:range xsd:integer .
+wm:failureType a owl:DatatypeProperty ; rdfs:domain wm:Entry ; rdfs:range xsd:string .
+wm:firstErrorNode a owl:ObjectProperty ; rdfs:domain wm:Entry ; rdfs:range rdfs:Resource .
 wm:frequency a owl:DatatypeProperty ; rdfs:domain wm:Entry ; rdfs:range xsd:integer .
 wm:fromNode a owl:ObjectProperty ; rdfs:domain wm:Entry ; rdfs:range rdfs:Resource .
+wm:humanIntervention a owl:DatatypeProperty ; rdfs:domain wm:Entry ; rdfs:range xsd:boolean .
 wm:inModule a owl:ObjectProperty ; rdfs:domain wm:Entry ; rdfs:range wm:Module .
+wm:inRun a owl:ObjectProperty ; rdfs:domain wm:Entry ; rdfs:range wm:Entry .
+wm:independent a owl:DatatypeProperty ; rdfs:domain wm:Entry ; rdfs:range xsd:boolean .
 wm:needsReview a owl:DatatypeProperty ; rdfs:domain wm:Entry ; rdfs:range xsd:boolean .
 wm:option a owl:ObjectProperty ; rdfs:domain wm:Entry ; rdfs:range wm:Option .
 wm:participant a owl:ObjectProperty ; rdfs:domain wm:Entry ; rdfs:range wm:Agent .
@@ -96,15 +118,24 @@ wm:releaseKind a owl:ObjectProperty ; rdfs:domain wm:Entry ; rdfs:range wm:Relea
 wm:releasedAt a owl:DatatypeProperty ; rdfs:domain wm:Entry ; rdfs:range xsd:dateTime .
 wm:reportedBy a owl:ObjectProperty ; rdfs:domain wm:Entry ; rdfs:range wm:Agent .
 wm:resolution a owl:DatatypeProperty ; rdfs:domain wm:Entry ; rdfs:range xsd:string .
+wm:resourceId a owl:DatatypeProperty ; rdfs:domain wm:Entry ; rdfs:range xsd:string .
+wm:resourceVersion a owl:DatatypeProperty ; rdfs:domain wm:Entry ; rdfs:range xsd:string .
+wm:retryCount a owl:DatatypeProperty ; rdfs:domain wm:Entry ; rdfs:range xsd:integer .
+wm:retryOf a owl:ObjectProperty ; rdfs:domain wm:Entry ; rdfs:range wm:Entry .
 wm:rootCause a owl:DatatypeProperty ; rdfs:domain wm:Entry ; rdfs:range xsd:string .
 wm:scope a owl:ObjectProperty ; rdfs:domain wm:Entry ; rdfs:range wm:Scope .
 wm:severity a owl:ObjectProperty ; rdfs:domain wm:Entry ; rdfs:range wm:Severity .
 wm:source a owl:ObjectProperty ; rdfs:domain wm:Entry ; rdfs:range wm:Entry .
+wm:startedAt a owl:DatatypeProperty ; rdfs:domain wm:Entry ; rdfs:range xsd:dateTime .
 wm:statement a owl:DatatypeProperty ; rdfs:domain wm:Entry ; rdfs:range xsd:string .
 wm:status a owl:ObjectProperty ; rdfs:domain wm:Entry ; rdfs:range wm:IssueStatus .
+wm:stepCount a owl:DatatypeProperty ; rdfs:domain wm:Entry ; rdfs:range xsd:integer .
 wm:structural a owl:DatatypeProperty ; rdfs:domain wm:Entry ; rdfs:range xsd:boolean .
+wm:taskType a owl:DatatypeProperty ; rdfs:domain wm:Entry ; rdfs:range xsd:string .
 wm:timeline a owl:DatatypeProperty ; rdfs:domain wm:Entry ; rdfs:range xsd:string .
 wm:transition a owl:DatatypeProperty ; rdfs:domain wm:Entry ; rdfs:range xsd:string .
+wm:usedStep a owl:ObjectProperty ; rdfs:domain wm:Entry ; rdfs:range wm:Entry .
 wm:version a owl:DatatypeProperty ; rdfs:domain wm:Entry ; rdfs:range xsd:string .
 wm:workflow a owl:ObjectProperty ; rdfs:domain wm:Entry ; rdfs:range rdfs:Resource .
 wm:workflowNode a owl:ObjectProperty ; rdfs:domain wm:Entry ; rdfs:range rdfs:Resource .
+wm:workflowVersion a owl:DatatypeProperty ; rdfs:domain wm:Entry ; rdfs:range xsd:string .

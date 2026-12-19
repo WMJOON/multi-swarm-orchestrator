@@ -380,3 +380,232 @@ wm:WorkLogMetadataShape a sh:NodeShape ; sh:targetClass wm:WorkLog ;
               FILTER NOT EXISTS { $this <https://mso.dev/ontology/work-memory#needsReview> true }
               FILTER NOT EXISTS { $this <https://mso.dev/ontology/work-memory#transition> ?v }
             }""" ] .
+
+wm:ExecutionStepMetadataShape a sh:NodeShape ; sh:targetClass wm:ExecutionStep ;
+    sh:property [ sh:path wm:scope ; sh:class wm:Scope ] ;
+    sh:property [ sh:path skos:scopeNote ; sh:datatype xsd:string ; sh:maxCount 1 ] ;
+    sh:property [ sh:path wm:component ; sh:datatype xsd:string ; sh:maxCount 1 ] ;
+    sh:property [ sh:path wm:inModule ; sh:class wm:Module ; sh:maxCount 1 ] ;
+    sh:property [ sh:path wm:needsReview ; sh:datatype xsd:boolean ; sh:maxCount 1 ] ;
+    sh:property [ sh:path wm:pathBase ; sh:datatype xsd:string ] ;
+    sh:property [ sh:path wm:workflow ; sh:nodeKind sh:IRI ; sh:maxCount 1 ] ;
+    sh:property [ sh:path wm:workflowNode ; sh:nodeKind sh:IRI ; sh:maxCount 1 ] ;
+    sh:property [ sh:path wm:workflowVersion ; sh:datatype xsd:string ; sh:maxCount 1 ] ;
+    sh:property [ sh:path wm:inRun ; sh:class wm:Entry ; sh:maxCount 1 ] ;
+    sh:property [ sh:path wm:retryOf ; sh:class wm:Entry ; sh:maxCount 1 ] ;
+    sh:property [ sh:path wm:usedStep ; sh:class wm:Entry ] ;
+    sh:property [ sh:path wm:executionSubject ; sh:datatype xsd:string ; sh:maxCount 1 ] ;
+    sh:property [ sh:path wm:executionMethod ; sh:datatype xsd:string ; sh:maxCount 1 ] ;
+    sh:property [ sh:path wm:resourceId ; sh:datatype xsd:string ; sh:maxCount 1 ] ;
+    sh:property [ sh:path wm:resourceVersion ; sh:datatype xsd:string ; sh:maxCount 1 ] ;
+    sh:property [ sh:path wm:taskType ; sh:datatype xsd:string ; sh:maxCount 1 ] ;
+    sh:property [ sh:path wm:contextRef ; sh:datatype xsd:string ; sh:maxCount 1 ] ;
+    sh:property [ sh:path wm:startedAt ; sh:datatype xsd:dateTime ; sh:maxCount 1 ] ;
+    sh:property [ sh:path wm:completedAt ; sh:datatype xsd:dateTime ; sh:maxCount 1 ] ;
+    sh:property [ sh:path wm:exitCode ; sh:datatype xsd:integer ; sh:maxCount 1 ] ;
+    sh:property [ sh:path wm:durationMs ; sh:datatype xsd:integer ; sh:maxCount 1 ] ;
+    sh:sparql [ a sh:SPARQLConstraint ;
+        sh:message "metadata.scope 필수 (execution-step, 2026-11-17T00:00:00 이후 기록)" ;
+        sh:select """
+            SELECT $this WHERE {
+              $this <https://mso.dev/ontology/work-memory#createdAt> ?c .
+              FILTER(SUBSTR(STR(?c), 1, 19) >= "2026-11-17T00:00:00")
+              FILTER NOT EXISTS { $this <https://mso.dev/ontology/work-memory#needsReview> true }
+              FILTER NOT EXISTS { $this <https://mso.dev/ontology/work-memory#scope> ?v }
+            }""" ] ;
+    sh:sparql [ a sh:SPARQLConstraint ;
+        sh:message "metadata.workflowIri 필수 (execution-step, 2026-11-17T00:00:00 이후 기록)" ;
+        sh:select """
+            SELECT $this WHERE {
+              $this <https://mso.dev/ontology/work-memory#createdAt> ?c .
+              FILTER(SUBSTR(STR(?c), 1, 19) >= "2026-11-17T00:00:00")
+              FILTER NOT EXISTS { $this <https://mso.dev/ontology/work-memory#needsReview> true }
+              FILTER NOT EXISTS { $this <https://mso.dev/ontology/work-memory#workflow> ?v }
+            }""" ] ;
+    sh:sparql [ a sh:SPARQLConstraint ;
+        sh:message "metadata.nodeIri 필수 (execution-step, 2026-11-17T00:00:00 이후 기록)" ;
+        sh:select """
+            SELECT $this WHERE {
+              $this <https://mso.dev/ontology/work-memory#createdAt> ?c .
+              FILTER(SUBSTR(STR(?c), 1, 19) >= "2026-11-17T00:00:00")
+              FILTER NOT EXISTS { $this <https://mso.dev/ontology/work-memory#needsReview> true }
+              FILTER NOT EXISTS { $this <https://mso.dev/ontology/work-memory#workflowNode> ?v }
+            }""" ] ;
+    sh:sparql [ a sh:SPARQLConstraint ;
+        sh:message "metadata.workflow_version 필수 (execution-step, 2026-11-17T00:00:00 이후 기록)" ;
+        sh:select """
+            SELECT $this WHERE {
+              $this <https://mso.dev/ontology/work-memory#createdAt> ?c .
+              FILTER(SUBSTR(STR(?c), 1, 19) >= "2026-11-17T00:00:00")
+              FILTER NOT EXISTS { $this <https://mso.dev/ontology/work-memory#needsReview> true }
+              FILTER NOT EXISTS { $this <https://mso.dev/ontology/work-memory#workflowVersion> ?v }
+            }""" ] ;
+    sh:sparql [ a sh:SPARQLConstraint ;
+        sh:message "metadata.run_id 필수 (execution-step, 2026-11-17T00:00:00 이후 기록)" ;
+        sh:select """
+            SELECT $this WHERE {
+              $this <https://mso.dev/ontology/work-memory#createdAt> ?c .
+              FILTER(SUBSTR(STR(?c), 1, 19) >= "2026-11-17T00:00:00")
+              FILTER NOT EXISTS { $this <https://mso.dev/ontology/work-memory#needsReview> true }
+              FILTER NOT EXISTS { $this <https://mso.dev/ontology/work-memory#inRun> ?v }
+            }""" ] ;
+    sh:sparql [ a sh:SPARQLConstraint ;
+        sh:message "metadata.subject 필수 (execution-step, 2026-11-17T00:00:00 이후 기록)" ;
+        sh:select """
+            SELECT $this WHERE {
+              $this <https://mso.dev/ontology/work-memory#createdAt> ?c .
+              FILTER(SUBSTR(STR(?c), 1, 19) >= "2026-11-17T00:00:00")
+              FILTER NOT EXISTS { $this <https://mso.dev/ontology/work-memory#needsReview> true }
+              FILTER NOT EXISTS { $this <https://mso.dev/ontology/work-memory#executionSubject> ?v }
+            }""" ] ;
+    sh:sparql [ a sh:SPARQLConstraint ;
+        sh:message "metadata.started_at 필수 (execution-step, 2026-11-17T00:00:00 이후 기록)" ;
+        sh:select """
+            SELECT $this WHERE {
+              $this <https://mso.dev/ontology/work-memory#createdAt> ?c .
+              FILTER(SUBSTR(STR(?c), 1, 19) >= "2026-11-17T00:00:00")
+              FILTER NOT EXISTS { $this <https://mso.dev/ontology/work-memory#needsReview> true }
+              FILTER NOT EXISTS { $this <https://mso.dev/ontology/work-memory#startedAt> ?v }
+            }""" ] ;
+    sh:sparql [ a sh:SPARQLConstraint ;
+        sh:message "metadata.completed_at 필수 (execution-step, 2026-11-17T00:00:00 이후 기록)" ;
+        sh:select """
+            SELECT $this WHERE {
+              $this <https://mso.dev/ontology/work-memory#createdAt> ?c .
+              FILTER(SUBSTR(STR(?c), 1, 19) >= "2026-11-17T00:00:00")
+              FILTER NOT EXISTS { $this <https://mso.dev/ontology/work-memory#needsReview> true }
+              FILTER NOT EXISTS { $this <https://mso.dev/ontology/work-memory#completedAt> ?v }
+            }""" ] .
+
+wm:WorkflowRunMetadataShape a sh:NodeShape ; sh:targetClass wm:WorkflowRun ;
+    sh:property [ sh:path wm:scope ; sh:class wm:Scope ] ;
+    sh:property [ sh:path skos:scopeNote ; sh:datatype xsd:string ; sh:maxCount 1 ] ;
+    sh:property [ sh:path wm:component ; sh:datatype xsd:string ; sh:maxCount 1 ] ;
+    sh:property [ sh:path wm:inModule ; sh:class wm:Module ; sh:maxCount 1 ] ;
+    sh:property [ sh:path wm:needsReview ; sh:datatype xsd:boolean ; sh:maxCount 1 ] ;
+    sh:property [ sh:path wm:pathBase ; sh:datatype xsd:string ] ;
+    sh:property [ sh:path wm:workflow ; sh:nodeKind sh:IRI ; sh:maxCount 1 ] ;
+    sh:property [ sh:path wm:workflowVersion ; sh:datatype xsd:string ; sh:maxCount 1 ] ;
+    sh:property [ sh:path wm:startedAt ; sh:datatype xsd:dateTime ; sh:maxCount 1 ] ;
+    sh:property [ sh:path wm:completedAt ; sh:datatype xsd:dateTime ; sh:maxCount 1 ] ;
+    sh:property [ sh:path wm:stepCount ; sh:datatype xsd:integer ; sh:maxCount 1 ] ;
+    sh:property [ sh:path wm:retryCount ; sh:datatype xsd:integer ; sh:maxCount 1 ] ;
+    sh:property [ sh:path wm:alarmCount ; sh:datatype xsd:integer ; sh:maxCount 1 ] ;
+    sh:property [ sh:path wm:humanIntervention ; sh:datatype xsd:boolean ; sh:maxCount 1 ] ;
+    sh:property [ sh:path wm:durationMs ; sh:datatype xsd:integer ; sh:maxCount 1 ] ;
+    sh:sparql [ a sh:SPARQLConstraint ;
+        sh:message "metadata.scope 필수 (workflow-run, 2026-11-17T00:00:00 이후 기록)" ;
+        sh:select """
+            SELECT $this WHERE {
+              $this <https://mso.dev/ontology/work-memory#createdAt> ?c .
+              FILTER(SUBSTR(STR(?c), 1, 19) >= "2026-11-17T00:00:00")
+              FILTER NOT EXISTS { $this <https://mso.dev/ontology/work-memory#needsReview> true }
+              FILTER NOT EXISTS { $this <https://mso.dev/ontology/work-memory#scope> ?v }
+            }""" ] ;
+    sh:sparql [ a sh:SPARQLConstraint ;
+        sh:message "metadata.workflowIri 필수 (workflow-run, 2026-11-17T00:00:00 이후 기록)" ;
+        sh:select """
+            SELECT $this WHERE {
+              $this <https://mso.dev/ontology/work-memory#createdAt> ?c .
+              FILTER(SUBSTR(STR(?c), 1, 19) >= "2026-11-17T00:00:00")
+              FILTER NOT EXISTS { $this <https://mso.dev/ontology/work-memory#needsReview> true }
+              FILTER NOT EXISTS { $this <https://mso.dev/ontology/work-memory#workflow> ?v }
+            }""" ] ;
+    sh:sparql [ a sh:SPARQLConstraint ;
+        sh:message "metadata.workflow_version 필수 (workflow-run, 2026-11-17T00:00:00 이후 기록)" ;
+        sh:select """
+            SELECT $this WHERE {
+              $this <https://mso.dev/ontology/work-memory#createdAt> ?c .
+              FILTER(SUBSTR(STR(?c), 1, 19) >= "2026-11-17T00:00:00")
+              FILTER NOT EXISTS { $this <https://mso.dev/ontology/work-memory#needsReview> true }
+              FILTER NOT EXISTS { $this <https://mso.dev/ontology/work-memory#workflowVersion> ?v }
+            }""" ] ;
+    sh:sparql [ a sh:SPARQLConstraint ;
+        sh:message "metadata.started_at 필수 (workflow-run, 2026-11-17T00:00:00 이후 기록)" ;
+        sh:select """
+            SELECT $this WHERE {
+              $this <https://mso.dev/ontology/work-memory#createdAt> ?c .
+              FILTER(SUBSTR(STR(?c), 1, 19) >= "2026-11-17T00:00:00")
+              FILTER NOT EXISTS { $this <https://mso.dev/ontology/work-memory#needsReview> true }
+              FILTER NOT EXISTS { $this <https://mso.dev/ontology/work-memory#startedAt> ?v }
+            }""" ] ;
+    sh:sparql [ a sh:SPARQLConstraint ;
+        sh:message "metadata.completed_at 필수 (workflow-run, 2026-11-17T00:00:00 이후 기록)" ;
+        sh:select """
+            SELECT $this WHERE {
+              $this <https://mso.dev/ontology/work-memory#createdAt> ?c .
+              FILTER(SUBSTR(STR(?c), 1, 19) >= "2026-11-17T00:00:00")
+              FILTER NOT EXISTS { $this <https://mso.dev/ontology/work-memory#needsReview> true }
+              FILTER NOT EXISTS { $this <https://mso.dev/ontology/work-memory#completedAt> ?v }
+            }""" ] .
+
+wm:RunEvaluationMetadataShape a sh:NodeShape ; sh:targetClass wm:RunEvaluation ;
+    sh:property [ sh:path wm:scope ; sh:class wm:Scope ] ;
+    sh:property [ sh:path skos:scopeNote ; sh:datatype xsd:string ; sh:maxCount 1 ] ;
+    sh:property [ sh:path wm:component ; sh:datatype xsd:string ; sh:maxCount 1 ] ;
+    sh:property [ sh:path wm:inModule ; sh:class wm:Module ; sh:maxCount 1 ] ;
+    sh:property [ sh:path wm:needsReview ; sh:datatype xsd:boolean ; sh:maxCount 1 ] ;
+    sh:property [ sh:path wm:pathBase ; sh:datatype xsd:string ] ;
+    sh:property [ sh:path wm:evaluatesRun ; sh:class wm:Entry ; sh:maxCount 1 ] ;
+    sh:property [ sh:path wm:evalStatus ; sh:class wm:EvalStatus ; sh:maxCount 1 ] ;
+    sh:property [ sh:path wm:independent ; sh:datatype xsd:boolean ; sh:maxCount 1 ] ;
+    sh:property [ sh:path wm:evaluationRef ; sh:datatype xsd:string ; sh:maxCount 1 ] ;
+    sh:property [ sh:path wm:evaluator ; sh:class wm:Agent ; sh:maxCount 1 ] ;
+    sh:property [ sh:path wm:evaluationMethod ; sh:datatype xsd:string ; sh:maxCount 1 ] ;
+    sh:property [ sh:path wm:firstErrorNode ; sh:nodeKind sh:IRI ; sh:maxCount 1 ] ;
+    sh:property [ sh:path wm:detectedNode ; sh:nodeKind sh:IRI ; sh:maxCount 1 ] ;
+    sh:property [ sh:path wm:failureType ; sh:datatype xsd:string ; sh:maxCount 1 ] ;
+    sh:sparql [ a sh:SPARQLConstraint ;
+        sh:message "metadata.scope 필수 (run-evaluation, 2026-11-17T00:00:00 이후 기록)" ;
+        sh:select """
+            SELECT $this WHERE {
+              $this <https://mso.dev/ontology/work-memory#createdAt> ?c .
+              FILTER(SUBSTR(STR(?c), 1, 19) >= "2026-11-17T00:00:00")
+              FILTER NOT EXISTS { $this <https://mso.dev/ontology/work-memory#needsReview> true }
+              FILTER NOT EXISTS { $this <https://mso.dev/ontology/work-memory#scope> ?v }
+            }""" ] ;
+    sh:sparql [ a sh:SPARQLConstraint ;
+        sh:message "metadata.run_id 필수 (run-evaluation, 2026-11-17T00:00:00 이후 기록)" ;
+        sh:select """
+            SELECT $this WHERE {
+              $this <https://mso.dev/ontology/work-memory#createdAt> ?c .
+              FILTER(SUBSTR(STR(?c), 1, 19) >= "2026-11-17T00:00:00")
+              FILTER NOT EXISTS { $this <https://mso.dev/ontology/work-memory#needsReview> true }
+              FILTER NOT EXISTS { $this <https://mso.dev/ontology/work-memory#evaluatesRun> ?v }
+            }""" ] ;
+    sh:sparql [ a sh:SPARQLConstraint ;
+        sh:message "metadata.eval_status 필수 (run-evaluation, 2026-11-17T00:00:00 이후 기록)" ;
+        sh:select """
+            SELECT $this WHERE {
+              $this <https://mso.dev/ontology/work-memory#createdAt> ?c .
+              FILTER(SUBSTR(STR(?c), 1, 19) >= "2026-11-17T00:00:00")
+              FILTER NOT EXISTS { $this <https://mso.dev/ontology/work-memory#needsReview> true }
+              FILTER NOT EXISTS { $this <https://mso.dev/ontology/work-memory#evalStatus> ?v }
+            }""" ] ;
+    sh:sparql [ a sh:SPARQLConstraint ;
+        sh:message "metadata.independent 필수 (run-evaluation, 2026-11-17T00:00:00 이후 기록)" ;
+        sh:select """
+            SELECT $this WHERE {
+              $this <https://mso.dev/ontology/work-memory#createdAt> ?c .
+              FILTER(SUBSTR(STR(?c), 1, 19) >= "2026-11-17T00:00:00")
+              FILTER NOT EXISTS { $this <https://mso.dev/ontology/work-memory#needsReview> true }
+              FILTER NOT EXISTS { $this <https://mso.dev/ontology/work-memory#independent> ?v }
+            }""" ] ;
+    sh:sparql [ a sh:SPARQLConstraint ;
+        sh:message "metadata.evaluation_ref 필수 (run-evaluation, 2026-11-17T00:00:00 이후 기록)" ;
+        sh:select """
+            SELECT $this WHERE {
+              $this <https://mso.dev/ontology/work-memory#createdAt> ?c .
+              FILTER(SUBSTR(STR(?c), 1, 19) >= "2026-11-17T00:00:00")
+              FILTER NOT EXISTS { $this <https://mso.dev/ontology/work-memory#needsReview> true }
+              FILTER NOT EXISTS { $this <https://mso.dev/ontology/work-memory#evaluationRef> ?v }
+            }""" ] ;
+    sh:sparql [ a sh:SPARQLConstraint ;
+        sh:message "metadata.evaluator 필수 (run-evaluation, 2026-11-17T00:00:00 이후 기록)" ;
+        sh:select """
+            SELECT $this WHERE {
+              $this <https://mso.dev/ontology/work-memory#createdAt> ?c .
+              FILTER(SUBSTR(STR(?c), 1, 19) >= "2026-11-17T00:00:00")
+              FILTER NOT EXISTS { $this <https://mso.dev/ontology/work-memory#needsReview> true }
+              FILTER NOT EXISTS { $this <https://mso.dev/ontology/work-memory#evaluator> ?v }
+            }""" ] .

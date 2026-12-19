@@ -1,0 +1,247 @@
+# v0.19.0 후보 (사용자 결정 UD-01a28f3e4fe4: optimizer 소유 met:). H-05~H-16 은 미결이며 Codex 초안 권장안을 잠정 적용했다.
+# 근거: planning/mso-v0.19.0-ADVISOR-tbox-draft.md
+# 분자·분모: xsd:integer + minInclusive 0 (터틀 정수 리터럴이 그대로 통과하도록, 실데이터 시험 결함 수정)
+@prefix met:  <https://mso.dev/ontology/metric#> .
+@prefix sh:   <http://www.w3.org/ns/shacl#> .
+@prefix xsd:  <http://www.w3.org/2001/XMLSchema#> .
+@prefix skos: <http://www.w3.org/2004/02/skos/core#> .
+
+# ─────────────────────────────────────────────
+# 1. 지표 정의
+# ─────────────────────────────────────────────
+
+met:MetricDefinitionShape
+    a sh:NodeShape ;
+    sh:targetClass met:MetricDefinition ;
+    sh:targetObjectsOf met:metricDefinition ;
+
+    sh:class met:MetricDefinition ;
+    sh:nodeKind sh:IRI ;
+
+    sh:property [
+        sh:path met:definitionVersion ;
+        sh:datatype xsd:string ;
+        sh:minLength 1 ;
+        sh:minCount 1 ;
+        sh:maxCount 1
+    ] ;
+
+    sh:property [
+        sh:path met:calculationRule ;
+        sh:datatype xsd:string ;
+        sh:minLength 1 ;
+        sh:minCount 1 ;
+        sh:maxCount 1
+    ] ;
+
+    sh:property [
+        sh:path met:unit ;
+        sh:datatype xsd:string ;
+        sh:minLength 1 ;
+        sh:minCount 1 ;
+        sh:maxCount 1
+    ] ;
+
+    sh:property [
+        sh:path met:denominatorBasis ;
+        sh:class met:DenominatorBasis ;
+        sh:nodeKind sh:IRI ;
+        sh:maxCount 1 ;
+        sh:node [
+            sh:property [
+                sh:path skos:inScheme ;
+                sh:hasValue met:DenominatorScheme
+            ]
+        ]
+    ] ;
+
+    sh:property [
+        sh:path met:requiresIndependentEvaluation ;
+        sh:datatype xsd:boolean ;
+        sh:minCount 1 ;
+        sh:maxCount 1
+    ] ;
+
+    sh:property [
+        sh:path met:requiresInitialHumanJudgment ;
+        sh:datatype xsd:boolean ;
+        sh:minCount 1 ;
+        sh:maxCount 1
+    ] ;
+
+    sh:sparql [
+        sh:message "비율 지표에는 분모 기준이 필요하다."@ko ;
+        sh:select """
+            PREFIX met: <https://mso.dev/ontology/metric#>
+            SELECT $this
+            WHERE {
+                $this met:unit "ratio" .
+                FILTER NOT EXISTS {
+                    $this met:denominatorBasis ?basis .
+                }
+            }
+        """
+    ] ;
+
+    sh:sparql [
+        sh:message "독립 평가 모집단을 쓰는 지표는 독립 평가 요구 조건이 true여야 한다."@ko ;
+        sh:select """
+            PREFIX met: <https://mso.dev/ontology/metric#>
+            SELECT $this
+            WHERE {
+                $this met:denominatorBasis ?basis ;
+                      met:requiresIndependentEvaluation ?required .
+                FILTER (
+                    ?basis IN (
+                        met:IndependentlyEvaluatedRuns,
+                        met:IndependentFailures
+                    ) && ?required = false
+                )
+            }
+        """
+    ] .
+
+# ─────────────────────────────────────────────
+# 2. 파생 결과 공통 제약
+# ─────────────────────────────────────────────
+
+met:MetricResultShape
+    a sh:NodeShape ;
+    sh:targetClass met:MetricResult ;
+    sh:targetSubjectsOf met:metricDefinition ;
+    sh:class met:MetricResult ;
+    sh:nodeKind sh:IRI ;
+
+    sh:property [
+        sh:path met:metricDefinition ;
+        sh:class met:MetricDefinition ;
+        sh:nodeKind sh:IRI ;
+        sh:minCount 1 ;
+        sh:maxCount 1
+    ] ;
+
+    sh:property [
+        sh:path met:logSha256 ;
+        sh:datatype xsd:string ;
+        sh:pattern "^[0-9a-f]{64}$" ;
+        sh:minCount 1 ;
+        sh:maxCount 1
+    ] ;
+
+    sh:property [
+        sh:path met:inputManifest ;
+        sh:datatype xsd:anyURI ;
+        sh:minCount 1 ;
+        sh:maxCount 1
+    ] ;
+
+    sh:property [
+        sh:path met:computedAt ;
+        sh:datatype xsd:dateTime ;
+        sh:minCount 1 ;
+        sh:maxCount 1
+    ] ;
+
+    sh:property [
+        sh:path met:calculatorVersion ;
+        sh:datatype xsd:string ;
+        sh:minLength 1 ;
+        sh:minCount 1 ;
+        sh:maxCount 1
+    ] ;
+
+    sh:property [
+        sh:path met:calculationStatus ;
+        sh:in ( "computed" "not-computable" ) ;
+        sh:minCount 1 ;
+        sh:maxCount 1
+    ] ;
+
+    sh:property [
+        sh:path met:value ;
+        sh:datatype xsd:decimal ;
+        sh:maxCount 1
+    ] ;
+
+    sh:property [
+        sh:path met:numerator ;
+        sh:datatype xsd:integer ;
+        sh:minInclusive 0 ;
+        sh:maxCount 1
+    ] ;
+
+    sh:property [
+        sh:path met:denominator ;
+        sh:datatype xsd:integer ;
+        sh:minInclusive 0 ;
+        sh:maxCount 1
+    ] ;
+
+    sh:property [
+        sh:path met:unavailableReason ;
+        sh:datatype xsd:string ;
+        sh:minLength 1
+    ] ;
+
+    # 계산 완료와 계산 불가를 배타적으로 선택한다.
+    sh:xone (
+        [
+            sh:property [
+                sh:path met:calculationStatus ;
+                sh:hasValue "computed"
+            ] ;
+            sh:property [
+                sh:path met:value ;
+                sh:minCount 1
+            ] ;
+            sh:property [
+                sh:path met:unavailableReason ;
+                sh:maxCount 0
+            ]
+        ]
+        [
+            sh:property [
+                sh:path met:calculationStatus ;
+                sh:hasValue "not-computable"
+            ] ;
+            sh:property [
+                sh:path met:value ;
+                sh:maxCount 0
+            ] ;
+            sh:property [
+                sh:path met:unavailableReason ;
+                sh:minCount 1
+            ]
+        ]
+    ) ;
+
+    sh:sparql [
+        sh:message "계산된 비율에는 분자와 0보다 큰 분모가 필요하다."@ko ;
+        sh:select """
+            PREFIX met: <https://mso.dev/ontology/metric#>
+            SELECT $this
+            WHERE {
+                $this met:calculationStatus "computed" ;
+                      met:metricDefinition/met:unit "ratio" .
+                OPTIONAL { $this met:numerator ?n . }
+                OPTIONAL { $this met:denominator ?d . }
+                FILTER (
+                    !BOUND(?n) || !BOUND(?d) ||
+                    ?d <= 0 || ?n > ?d
+                )
+            }
+        """
+    ] ;
+
+    sh:sparql [
+        sh:message "비율 값은 0 이상 1 이하여야 한다."@ko ;
+        sh:select """
+            PREFIX met: <https://mso.dev/ontology/metric#>
+            SELECT $this
+            WHERE {
+                $this met:metricDefinition/met:unit "ratio" ;
+                      met:value ?value .
+                FILTER (?value < 0 || ?value > 1)
+            }
+        """
+    ] .

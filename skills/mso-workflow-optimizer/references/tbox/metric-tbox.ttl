@@ -1,0 +1,196 @@
+# v0.19.0 후보 (사용자 결정 UD-01a28f3e4fe4: optimizer 소유 met:). H-05~H-16 은 미결이며 Codex 초안 권장안을 잠정 적용했다.
+# 근거: planning/mso-v0.19.0-ADVISOR-tbox-draft.md
+@prefix met:  <https://mso.dev/ontology/metric#> .
+@prefix owl:  <http://www.w3.org/2002/07/owl#> .
+@prefix rdf:  <http://www.w3.org/1999/02/22-rdf-syntax-ns#> .
+@prefix rdfs: <http://www.w3.org/2000/01/rdf-schema#> .
+@prefix skos: <http://www.w3.org/2004/02/skos/core#> .
+@prefix xsd:  <http://www.w3.org/2001/XMLSchema#> .
+
+<https://mso.dev/ontology/metric>
+    a owl:Ontology ;
+    rdfs:label "MSO Metric Ontology"@en ;
+    rdfs:comment
+        "실행 이력의 지표 정의와 재계산 가능한 파생 결과를 기술한다. 원시 로그는 work-memory에 유지한다."@ko .
+
+# ─────────────────────────────────────────────
+# 1. 지표 정의와 파생 스냅숏
+# ─────────────────────────────────────────────
+
+met:MetricDefinition
+    a owl:Class ;
+    rdfs:label "지표 정의"@ko ;
+    rdfs:comment
+        "측정 대상, 분모 기준, 계산 규칙, 계산 전제조건을 갖는 버전별 지표 정의."@ko .
+
+met:MetricResult
+    a owl:Class ;
+    owl:disjointWith met:MetricDefinition ;
+    rdfs:label "지표 결과"@ko ;
+    rdfs:comment
+        "특정 입력과 지표 정의에서 도출한 파생 스냅숏. 원시 로그에서 재계산할 수 있어야 한다. D-24의 Trust Score는 저장 대상에서 제외한다."@ko .
+
+met:metricDefinition
+    a owl:ObjectProperty ;
+    rdfs:domain met:MetricResult ;
+    rdfs:range met:MetricDefinition ;
+    rdfs:label "적용한 지표 정의"@ko .
+
+met:definitionVersion
+    a owl:DatatypeProperty ;
+    rdfs:domain met:MetricDefinition ;
+    rdfs:range xsd:string ;
+    rdfs:label "지표 정의 버전"@ko .
+
+met:calculationRule
+    a owl:DatatypeProperty ;
+    rdfs:domain met:MetricDefinition ;
+    rdfs:range xsd:string ;
+    rdfs:comment
+        "분자, 분모, 제외 조건, 집계 방법을 식별하는 계산 규칙 또는 버전 고정 계산기 참조."@ko .
+
+met:unit
+    a owl:DatatypeProperty ;
+    rdfs:domain met:MetricDefinition ;
+    rdfs:range xsd:string ;
+    rdfs:comment
+        "ratio, count, seconds, KRW 등 결과 값의 단위. ratio는 0부터 1까지로 저장한다."@ko .
+
+# ─────────────────────────────────────────────
+# 2. 분모 기준
+# ─────────────────────────────────────────────
+
+met:DenominatorBasis
+    a owl:Class ;
+    rdfs:subClassOf skos:Concept ;
+    rdfs:label "분모 기준"@ko .
+
+met:DenominatorScheme
+    a skos:ConceptScheme ;
+    skos:prefLabel "지표 분모 기준"@ko .
+
+met:denominatorBasis
+    a owl:ObjectProperty ;
+    rdfs:domain met:MetricDefinition ;
+    rdfs:range met:DenominatorBasis ;
+    rdfs:comment
+        "분모에 포함할 관측 단위와 적격 모집단의 기준. 실제 분모 건수는 MetricResult에 기록한다."@ko .
+
+met:AllEligibleEntries
+    a met:DenominatorBasis ;
+    skos:inScheme met:DenominatorScheme ;
+    skos:prefLabel "전체 적격 기록"@ko .
+
+met:IssueNotes
+    a met:DenominatorBasis ;
+    skos:inScheme met:DenominatorScheme ;
+    skos:prefLabel "이슈 기록"@ko .
+
+met:AllRuns
+    a met:DenominatorBasis ;
+    skos:inScheme met:DenominatorScheme ;
+    skos:prefLabel "전체 실행"@ko .
+
+met:EvaluatedRuns
+    a met:DenominatorBasis ;
+    skos:inScheme met:DenominatorScheme ;
+    skos:prefLabel "평가 완료 실행"@ko ;
+    skos:definition
+        "eval_status가 success 또는 failure인 실행."@ko .
+
+met:IndependentlyEvaluatedRuns
+    a met:DenominatorBasis ;
+    skos:inScheme met:DenominatorScheme ;
+    skos:prefLabel "독립 평가 완료 실행"@ko ;
+    skos:definition
+        "평가가 완료됐으며 independent가 명시적으로 true인 실행."@ko .
+
+met:IndependentFailures
+    a met:DenominatorBasis ;
+    skos:inScheme met:DenominatorScheme ;
+    skos:prefLabel "독립 평가로 확인된 실패 실행"@ko .
+
+# ─────────────────────────────────────────────
+# 3. 계산 전제조건
+# ─────────────────────────────────────────────
+
+met:requiresIndependentEvaluation
+    a owl:DatatypeProperty ;
+    rdfs:domain met:MetricDefinition ;
+    rdfs:range xsd:boolean ;
+    rdfs:comment
+        "계산에 작성 주체와 평가 주체가 분리된 평가를 요구하는지 나타낸다."@ko .
+
+met:requiresInitialHumanJudgment
+    a owl:DatatypeProperty ;
+    rdfs:domain met:MetricDefinition ;
+    rdfs:range xsd:boolean ;
+    rdfs:comment
+        "AI 산출물을 보기 전에 기록한 사람의 최초 판단을 계산에 요구하는지 나타낸다."@ko .
+
+# ─────────────────────────────────────────────
+# 4. 관측 범위와 재현 근거
+# ─────────────────────────────────────────────
+
+met:logSha256
+    a owl:DatatypeProperty ;
+    rdfs:domain met:MetricResult ;
+    rdfs:range xsd:string ;
+    rdfs:comment
+        "계산에 사용한 전체 입력 로그 집합의 SHA-256. 소문자 64자리 hex."@ko .
+
+met:inputManifest
+    a owl:DatatypeProperty ;
+    rdfs:domain met:MetricResult ;
+    rdfs:range xsd:anyURI ;
+    rdfs:comment
+        "입력 파일 목록, 파일별 해시, 대상 저장소, 관측 범위, 직렬화 규칙을 담은 manifest 참조."@ko .
+
+met:computedAt
+    a owl:DatatypeProperty ;
+    rdfs:domain met:MetricResult ;
+    rdfs:range xsd:dateTime ;
+    rdfs:label "계산 시각"@ko .
+
+met:calculatorVersion
+    a owl:DatatypeProperty ;
+    rdfs:domain met:MetricResult ;
+    rdfs:range xsd:string ;
+    rdfs:comment
+        "실제 계산에 사용한 구현 버전 또는 고정된 소스 리비전."@ko .
+
+# ─────────────────────────────────────────────
+# 5. 계산 상태와 결과
+# ─────────────────────────────────────────────
+
+met:calculationStatus
+    a owl:DatatypeProperty ;
+    rdfs:domain met:MetricResult ;
+    rdfs:range xsd:string ;
+    rdfs:comment
+        "computed 또는 not-computable."@ko .
+
+met:value
+    a owl:DatatypeProperty ;
+    rdfs:domain met:MetricResult ;
+    rdfs:range xsd:decimal ;
+    rdfs:label "계산값"@ko .
+
+met:numerator
+    a owl:DatatypeProperty ;
+    rdfs:domain met:MetricResult ;
+    rdfs:range xsd:nonNegativeInteger ;
+    rdfs:label "분자 건수"@ko .
+
+met:denominator
+    a owl:DatatypeProperty ;
+    rdfs:domain met:MetricResult ;
+    rdfs:range xsd:nonNegativeInteger ;
+    rdfs:label "분모 건수"@ko .
+
+met:unavailableReason
+    a owl:DatatypeProperty ;
+    rdfs:domain met:MetricResult ;
+    rdfs:range xsd:string ;
+    rdfs:comment
+        "계산 불가 사유. 입력 부족, 독립 평가 부재, 최초 판단 부재, 분모 0 등을 구분한다."@ko .

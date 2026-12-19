@@ -94,6 +94,9 @@ _DEFAULT_TYPE_PREFIX = {
     "principle": "PR",
     "auditlog": "AU",
     "worklog": "WL",
+    "execution-step": "EX",
+    "workflow-run": "WR",
+    "run-evaluation": "EV",
 }
 
 # dir = entry 가 담길 **부모 디렉토리** (schema v1.2.0). 실제 저장 파일은:
@@ -111,6 +114,9 @@ _DEFAULT_TYPE_DIR = {
     "principle": "insight-record",
     "auditlog": "auditlog",
     "worklog": "worklog",
+    "execution-step": "execution",
+    "workflow-run": "execution",
+    "run-evaluation": "execution",
 }
 
 # 시각 기반 id 를 쓰는 타입(자동 로그) — 파일명 = <id>.jsonl, 그 외는 aggregate <type>.jsonl

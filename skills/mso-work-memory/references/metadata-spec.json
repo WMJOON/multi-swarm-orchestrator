@@ -125,6 +125,19 @@
      "id": "rollback"
     }
    ]
+  },
+  "evalStatus": {
+   "class": "EvalStatus",
+   "values": [
+    {
+     "value": "success",
+     "id": "success"
+    },
+    {
+     "value": "failure",
+     "id": "failure"
+    }
+   ]
   }
  },
  "agents": {
@@ -445,6 +458,208 @@
      "kind": "datatype",
      "datatype": "string",
      "required": true
+    }
+   }
+  },
+  "execution-step": {
+   "class": "ExecutionStep",
+   "metadata": {
+    "workflowIri": {
+     "property": "workflow",
+     "kind": "object",
+     "range": "WorkflowNode",
+     "required": true
+    },
+    "nodeIri": {
+     "property": "workflowNode",
+     "kind": "object",
+     "range": "WorkflowNode",
+     "required": true
+    },
+    "workflow_version": {
+     "property": "workflowVersion",
+     "kind": "datatype",
+     "datatype": "string",
+     "required": true
+    },
+    "run_id": {
+     "property": "inRun",
+     "kind": "object",
+     "range": "Entry",
+     "required": true
+    },
+    "retry_of": {
+     "property": "retryOf",
+     "kind": "object",
+     "range": "Entry"
+    },
+    "used": {
+     "property": "usedStep",
+     "kind": "object",
+     "range": "Entry",
+     "multiple": true
+    },
+    "subject": {
+     "property": "executionSubject",
+     "kind": "datatype",
+     "datatype": "string",
+     "required": true
+    },
+    "method": {
+     "property": "executionMethod",
+     "kind": "datatype",
+     "datatype": "string"
+    },
+    "resource_id": {
+     "property": "resourceId",
+     "kind": "datatype",
+     "datatype": "string"
+    },
+    "resource_version": {
+     "property": "resourceVersion",
+     "kind": "datatype",
+     "datatype": "string"
+    },
+    "task_type": {
+     "property": "taskType",
+     "kind": "datatype",
+     "datatype": "string"
+    },
+    "context_ref": {
+     "property": "contextRef",
+     "kind": "datatype",
+     "datatype": "string"
+    },
+    "started_at": {
+     "property": "startedAt",
+     "kind": "datatype",
+     "datatype": "dateTime",
+     "required": true
+    },
+    "completed_at": {
+     "property": "completedAt",
+     "kind": "datatype",
+     "datatype": "dateTime",
+     "required": true
+    },
+    "exit_code": {
+     "property": "exitCode",
+     "kind": "datatype",
+     "datatype": "integer"
+    },
+    "duration_ms": {
+     "property": "durationMs",
+     "kind": "datatype",
+     "datatype": "integer"
+    }
+   }
+  },
+  "workflow-run": {
+   "class": "WorkflowRun",
+   "metadata": {
+    "workflowIri": {
+     "property": "workflow",
+     "kind": "object",
+     "range": "WorkflowNode",
+     "required": true
+    },
+    "workflow_version": {
+     "property": "workflowVersion",
+     "kind": "datatype",
+     "datatype": "string",
+     "required": true
+    },
+    "started_at": {
+     "property": "startedAt",
+     "kind": "datatype",
+     "datatype": "dateTime",
+     "required": true
+    },
+    "completed_at": {
+     "property": "completedAt",
+     "kind": "datatype",
+     "datatype": "dateTime",
+     "required": true
+    },
+    "step_count": {
+     "property": "stepCount",
+     "kind": "datatype",
+     "datatype": "integer"
+    },
+    "retry_count": {
+     "property": "retryCount",
+     "kind": "datatype",
+     "datatype": "integer"
+    },
+    "alarm_count": {
+     "property": "alarmCount",
+     "kind": "datatype",
+     "datatype": "integer"
+    },
+    "human_intervention": {
+     "property": "humanIntervention",
+     "kind": "datatype",
+     "datatype": "boolean"
+    },
+    "duration_ms": {
+     "property": "durationMs",
+     "kind": "datatype",
+     "datatype": "integer"
+    }
+   }
+  },
+  "run-evaluation": {
+   "class": "RunEvaluation",
+   "metadata": {
+    "run_id": {
+     "property": "evaluatesRun",
+     "kind": "object",
+     "range": "Entry",
+     "required": true
+    },
+    "eval_status": {
+     "property": "evalStatus",
+     "kind": "object",
+     "vocab": "evalStatus",
+     "required": true
+    },
+    "independent": {
+     "property": "independent",
+     "kind": "datatype",
+     "datatype": "boolean",
+     "required": true
+    },
+    "evaluation_ref": {
+     "property": "evaluationRef",
+     "kind": "datatype",
+     "datatype": "string",
+     "required": true
+    },
+    "evaluator": {
+     "property": "evaluator",
+     "kind": "object",
+     "range": "Agent",
+     "required": true
+    },
+    "method": {
+     "property": "evaluationMethod",
+     "kind": "datatype",
+     "datatype": "string"
+    },
+    "first_error_node": {
+     "property": "firstErrorNode",
+     "kind": "object",
+     "range": "WorkflowNode"
+    },
+    "detected_node": {
+     "property": "detectedNode",
+     "kind": "object",
+     "range": "WorkflowNode"
+    },
+    "failure_type": {
+     "property": "failureType",
+     "kind": "datatype",
+     "datatype": "string"
     }
    }
   }

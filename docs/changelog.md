@@ -1,3 +1,17 @@
+## v0.19.0 (2026-12-20) — 실행 이력 기록(`wm_exec.py`)과 지표 어휘(`met:`)
+
+### Added
+
+- **실행 기록 타입 3종** (`mso-work-memory` 0.18.0): `execution-step`(EX-), `workflow-run`(WR-), `run-evaluation`(EV-)을 `metadata-spec.yaml` 에 정의하고 TBox·shapes·`metadata-spec.json` 을 재생성했다. 저장은 `execution/<type>.nt`(N-Triples, 한 기록 한 줄)이며 `CURATED_DIRS` 에 넣지 않아 기존 검증·optimizer·주입은 읽지 않는다.
+- **`scripts/wm_exec.py`**: `run-start`·`step-start`·`step-finish`·`run-finish`·`evaluate`·`pending`·`validate`. 쓰기 전에 메타데이터 검사를 하고 오류면 쓰지 않는다. 끝나지 않은 실행의 평가, 한 실행의 두 번째 평가, 노드가 IRI 가 아닌 단계, 끝나지 않은 단계를 가리키는 재시도를 거부한다. 프로젝트 `schema.yaml` 에 새 타입이 없으면 실패한다.
+- **`met:` 지표 어휘** (`mso-workflow-optimizer` 1.1.0): `metric-tbox.ttl`, `metric-shapes.ttl`, `execution-metrics.ttl`(지표 정의 6개).
+- 시험: `tests/test_wm_exec.py` 12건, `tests/test_metric_vocab.py` 14건.
+
+### 확인
+
+- `wm_gen_vocab.py --check` 동기. mso-work-memory 290 passed, optimizer 42 passed·1 skipped. 엄브렐러·MSO 실제 work-memory 의 `wm_node validate` 결과는 변경 전과 같다.
+- 결정 근거: UD-01a28f3e4fe4(`met:`·EX-/WR-·integer), UD-01a28f6b580d(`.nt` 저장), UD-01a28f68807a(H-07·H-11·H-12), ADR D-29·D-30.
+
 ## v0.18.7 (2026-12-20) — `wf:version` domain 충돌 정비
 
 ### Fixed

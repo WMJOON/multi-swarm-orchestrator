@@ -17,6 +17,9 @@ id_patterns:
   PR: "principle        (insight-record) — PR-<epoch 밀리초 12자리 hex>"
   AU: "auditlog         (자동) — AU-YYYYMMDD-HHMMSS-<hash>"
   WL: "worklog          (workflow TTL node 실행 기록) — WL-YYYY-MM-DD"
+  EX: "execution-step   (execution) — EX-<epoch 밀리초 12자리 hex>  (v0.19.0, wm_exec.py)"
+  WR: "workflow-run     (execution) — WR-<epoch 밀리초 12자리 hex>  (v0.19.0, wm_exec.py)"
+  EV: "run-evaluation   (execution) — EV-<epoch 밀리초 12자리 hex>  (v0.19.0, wm_exec.py)"
 
 id_rules:
   - "v1.4.0~ 새 id = <PREFIX>-<생성 시각 epoch 밀리초를 12자리 소문자 hex> (예: UD-019a3c5e4f21). 무작위 없음 — id 가 발생 시각을 담는다(wm_node.id_time 으로 복원). 같은 밀리초 충돌은 +1ms 로 회피."
@@ -62,6 +65,10 @@ types:
   principle:        {prefix: PR, dir: insight-record}
   auditlog:         {prefix: AU, dir: auditlog}
   worklog:          {prefix: WL, dir: worklog}
+  # v0.19.0 실행 이력 — execution/<type>.nt (N-Triples aggregate). 쓰기는 wm_exec.py. wm_node validate·optimizer 대상 아님(wm_exec.py validate).
+  execution-step:   {prefix: EX, dir: execution}
+  workflow-run:     {prefix: WR, dir: execution}
+  run-evaluation:   {prefix: EV, dir: execution}
 
 # ─── 공통 필수 필드 (모든 entry) ────────────────────────
 required_fields:
