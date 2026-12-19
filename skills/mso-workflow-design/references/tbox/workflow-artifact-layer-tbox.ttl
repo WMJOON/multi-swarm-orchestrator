@@ -154,7 +154,7 @@ wf:projectId a owl:DatatypeProperty ; rdfs:label "projectId"@ko ; rdfs:domain wf
 wf:projectName a owl:DatatypeProperty ; rdfs:label "projectName"@ko ; rdfs:domain wf:Directory ; rdfs:range xsd:string .
 wf:owner a owl:DatatypeProperty ; rdfs:label "owner"@ko ; rdfs:domain wf:Directory ; rdfs:range xsd:string .
 wf:updated a owl:DatatypeProperty ; rdfs:label "updated"@ko ; rdfs:domain wf:Directory ; rdfs:range xsd:string .
-wf:version a owl:DatatypeProperty ; rdfs:label "version"@ko ; rdfs:domain wf:Directory ; rdfs:range xsd:string .
+wf:version a owl:DatatypeProperty ; rdfs:label "version"@ko ; rdfs:range xsd:string .
 wf:rootOffset a owl:DatatypeProperty ; rdfs:label "rootOffset"@ko ; rdfs:domain wf:Directory ; rdfs:range xsd:string .
 wf:remote a owl:DatatypeProperty ; rdfs:label "remote"@ko ; rdfs:domain wf:Directory ; rdfs:range xsd:string .
 wf:sourcePolicy a owl:DatatypeProperty ; rdfs:label "sourcePolicy"@ko ; rdfs:domain wf:Directory ; rdfs:range xsd:string .

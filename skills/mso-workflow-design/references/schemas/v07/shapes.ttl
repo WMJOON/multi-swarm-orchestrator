@@ -339,3 +339,7 @@ wf:WorkflowV07Shape a sh:NodeShape ;
         sh:qualifiedValueShape [ sh:class wf:End ] ;
         sh:qualifiedMinCount 1 ;
         sh:message "Workflow는 End를 1개 이상 가져야 함" ] .
+
+wf:VersionSubjectShape a sh:NodeShape ; sh:targetSubjectsOf wf:version ;
+    sh:or ( [ sh:class wf:Project ] [ sh:class wf:Directory ] [ sh:class wf:Workflow ] [ sh:class wf:Artifact ] ) ;
+    sh:message "wf:version 은 Project·Directory·Workflow·Artifact 에만 붙인다 (v0.19.0)."@ko .

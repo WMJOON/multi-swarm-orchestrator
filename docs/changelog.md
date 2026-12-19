@@ -1,3 +1,19 @@
+## v0.18.7 (2026-12-20) — `wf:version` domain 충돌 정비
+
+### Fixed
+
+- **`wf:version` 의 중복 domain** (`mso-workflow-design` 0.14.6): `workflow-tbox.ttl`(생성기 `schemas_to_tbox.py`)은 `rdfs:domain wf:Project`, `workflow-artifact-layer-tbox.ttl` 은 `rdfs:domain wf:Directory` 를 선언했다. 여러 domain 은 각각 타입을 함의하므로, 두 TBox 를 합쳐 RDFS 추론을 하면 `wf:version` 을 가진 모든 주어가 Project 이자 Directory 가 됐다. 실제 workflow ABox 39개 파일에서 `wf:version` 주어는 Project 22, Workflow 12, Directory 5건이다. 두 곳의 `rdfs:domain` 을 지웠다(`workflow-tbox-v07.ttl` 은 원래 domain 이 없다).
+
+### Added
+
+- **`wf:VersionSubjectShape`** (`workflow-shapes.ttl`, `workflow-shapes-v07.ttl`; v0.7 소스 `references/schemas/v07/shapes.ttl`): `wf:version` 주어가 Project·Directory·Workflow·Artifact 중 하나가 아니면 위반.
+- 시험 14건(`tests/test_version_domain.py`): domain 부재, RDFS 추론 뒤 Workflow 타입 유지, 두 shape 파일에서 허용 4종 통과·Step·무타입 위반.
+
+### 확인
+
+- 기존 시험 전체 통과. 실제 workflow ABox 39개 파일의 `validate_abox.py --json` 결과가 v0.18.6 과 파일마다 같다(19개는 이전부터 실패, 이번 변경과 무관).
+- v0.19.0(실행 이력 기반 워크플로 최적화)의 선행 정비다. 설계 버전은 기존 `wf:version` 을 그대로 쓴다.
+
 ## v0.18.6 (2026-12-11) — 산출물 오류 전파 질의(영향 범위·원인 역추적)
 
 ### Added

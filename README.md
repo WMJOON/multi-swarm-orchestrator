@@ -33,6 +33,9 @@ artifact-stream-report 는 v0.7 artifact 의 이름·유형을 artifact registry
 **6. 산출물 오류의 영향 범위·원인을 질의로 찾는다.**
 `wf_resolve.py impact|cause` 가 Stream·소비 Rail 을 따라 여러 단계를 추적해, 틀린 산출물이 영향을 주는 하류 산출물·다시 할 Execution 과, 산출물이 기대는 상류·원천·주체를 보여 준다(추론기 불필요, v0.18.6).
 
+**7. `wf:version` 이 Workflow 를 Project·Directory 로 바꾸지 않는다.**
+`wf:version` 에 domain 이 두 개(`wf:Project`, `wf:Directory`) 선언돼 있어, RDFS 추론을 돌리면 버전을 단 Workflow·Artifact 가 Project·Directory 로도 분류됐다. domain 을 지우고 SHACL `wf:VersionSubjectShape` 가 허용 대상(Project·Directory·Workflow·Artifact)을 검사한다. 기존 ABox 는 그대로 통과한다(v0.18.7).
+
 **범위 밖**: 다른 프로젝트에 복사된 훅 사본은 각 프로젝트에서 갱신한다. 패치 변경(v0.18.x)은 [changelog](docs/changelog.md)에 있다.
 
 ### 이전 마이너 버전

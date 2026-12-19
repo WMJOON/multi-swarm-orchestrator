@@ -225,7 +225,8 @@ wf:blockKey a owl:DatatypeProperty ; rdfs:label "blockKey"@ko ; rdfs:domain wf:M
 wf:rawJson a owl:DatatypeProperty ; rdfs:label "rawJson"@ko ; rdfs:domain wf:MetaBlock ; rdfs:range xsd:string ;
     rdfs:comment "메타 블록 원본을 sort_keys canonical JSON 으로 직렬화(무손실·결정적)."@ko .
 
-wf:version a owl:DatatypeProperty ; rdfs:label "version"@ko ; rdfs:domain wf:Project ; rdfs:range xsd:string .
+wf:version a owl:DatatypeProperty ; rdfs:label "version"@ko ; rdfs:range xsd:string ;
+    rdfs:comment "Project·Directory·Workflow·Artifact 공용 버전(v0.19.0). 여러 rdfs:domain 은 교집합 추론을 낳으므로 두지 않고, 허용 대상은 SHACL wf:VersionSubjectShape 가 검사한다."@ko .
 wf:created a owl:DatatypeProperty ; rdfs:label "created"@ko ; rdfs:domain wf:Project ; rdfs:range xsd:string .
 wf:decisionText a owl:DatatypeProperty ; rdfs:label "decisionText"@ko ; rdfs:domain wf:KeyDecision ; rdfs:range xsd:string .
 wf:rationale a owl:DatatypeProperty ; rdfs:label "rationale"@ko ; rdfs:domain wf:KeyDecision ; rdfs:range xsd:string .
@@ -301,6 +302,10 @@ _SHAPES_HEADER = """@prefix sh:   <http://www.w3.org/ns/shacl#> .
 
 # 그래프 층 range-class 제약(schema 없음).
 _SHAPES_OVERLAY = """
+wf:VersionSubjectShape a sh:NodeShape ; sh:targetSubjectsOf wf:version ;
+    sh:or ( [ sh:class wf:Project ] [ sh:class wf:Directory ] [ sh:class wf:Workflow ] [ sh:class wf:Artifact ] ) ;
+    sh:message "wf:version 은 Project·Directory·Workflow·Artifact 에만 붙인다 (v0.19.0)."@ko .
+
 # ─── 그래프 층 range (schema 없음) ──────────────────────────────────────────────
 wf:WorkflowGraphShape a sh:NodeShape ; sh:targetClass wf:Workflow ;
     sh:property [ sh:path wf:hasNode ; sh:class wf:Node ;
