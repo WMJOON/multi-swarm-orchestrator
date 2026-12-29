@@ -1,10 +1,10 @@
 ---
 name: mso-work-memory
 description: >
-  프로젝트의 작업 기록을 jsonl + 임베딩 + 그래프 형태로 자산화하는 스킬.
+  프로젝트의 작업 기록을 N-Triples(.nt) + 임베딩 + 그래프 형태로 자산화하는 스킬.
   agent-context/work-memory/ 에 9종 entry (issue-note, agent-decision,
   user-decision, alternatives-record, trouble-shooting, release-note,
-  episode, pattern, principle) + auditlog/worklog 를 jsonl 로 보관.
+  episode, pattern, principle) 를 타입별 .nt 로, auditlog/worklog 를 jsonl 로 보관.
   zvec 시맨틱 검색 + relations 그래프 traversal +
   TTL projection/SHACL validation 지원.
   다음 상황에서 사용한다:
@@ -21,53 +21,53 @@ description: >
       camelCase hooks.json(PostToolUse/Stop/PreInvocation) 을 기존 snake_case
       훅 계약으로 변환한다 (등록은 mso-repository-setup 담당).
 metadata:
-  version: "0.18.0"
+  version: "0.18.1"
 ---
 
 # MSO Work Memory
 
-프로젝트의 운영 기록과 인사이트를 jsonl 파일 + zvec 임베딩 + 그래프 relations 로 자산화한다. 단기 운영 흐름 (track-record), 상태 축 (release-record), 장기 자산화 (insight-record) 를 분리한다. JSONL은 append-only SSOT이고, TTL은 관계/라이프사이클 검증을 위한 projection layer다.
+프로젝트의 운영 기록과 인사이트를 N-Triples(`.nt`) 파일 + zvec 임베딩 + 그래프 relations 로 자산화한다. 단기 운영 흐름 (track-record), 상태 축 (release-record), 장기 자산화 (insight-record) 를 분리한다. 이 세 영역의 정본은 타입별 `<type>.nt` 이고, 런타임 로그(auditlog/worklog)는 JSONL 이다(자세한 규칙은 아래 '저장 형식'). `graph/` 의 TTL 은 정본에서 만드는 관계/라이프사이클 검증용 projection 이다.
 
 ## 핵심 원리
 
-1. **JSONL 1줄 1 entry** — git diff 친화, 임베딩 입력, append-only
+1. **정본은 N-Triples, 한 줄에 triple 하나** — git diff 친화, 변환 없이 SPARQL 질의. 새 기록은 파일 끝에 덧붙이고, 관계 추가·보정은 스크립트가 제자리에서 고친다. auditlog/worklog 는 JSONL 1줄 1 entry
 2. **타입별 시퀀스 id** — `IN-0001`, `EP-0042` (zero-pad 4)
 3. **공통 스키마** — id, type, title, text, tags, created_at, relations, metadata
 4. **그래프 임베드** — `relations: [{type, target}]` 로 entry 간 인과 관계 표현 (별도 DB 불필요)
 5. **zvec 시맨틱 검색** — `text` 필드 임베딩, `tags` 필터
-6. **TTL projection + SHACL gate** — curated JSONL(track/insight)을 TTL ABox로 투영해 `resolved-by`, `caused-by`, `analyzed-in` 같은 relation target 타입을 검증한다. `references`는 entry id뿐 아니라 파일 경로 같은 외부 참조도 `ExternalReference`로 허용한다.
+6. **TTL projection + SHACL gate** — 큐레이션 기록(`.nt`)을 TTL ABox로 투영해 `resolved-by`, `caused-by`, `analyzed-in` 같은 relation target 타입을 검증한다. `references`는 entry id뿐 아니라 파일 경로 같은 외부 참조도 `ExternalReference`로 허용한다.
 7. **선제 기록 책임** — 사용자가 요청하기를 기다리지 말고, 향후 작업·구조에 지속 영향을 주는 결정(UD/AD)·이슈(IN)·해결(TS)을 에이전트가 스스로 판단해 먼저 기록한다. 단발성 지시·사소한 수정·질문은 제외. **결정 권한으로 갈래**: 에이전트가 *권한 내에서 스스로 결정·실행*하면 AD(`metadata.rationale/alternatives/confidence`). 대안이 둘 이상이고 득실이 갈려 *상위 권위(oracle = user 또는 metric)에 올려 판단받아야* 하면 AR(`metadata.provided_by/options/recommended`)로 기록하고, 채택 시 이어지는 UD를 `followed-by`로 연결한다(AR→UD). 즉 "사용자가 채택하는 옵션 제시"는 AD 가 아니라 AR. **IN/TS는 회고 기록이 정상이다** — UD는 사용자 발화라는 외부 트리거가 있어 잘 남지만, IN/TS는 에이전트 내부 작업에서만 촉발돼 누락되기 쉽다. 테스트 green·fix 검증·`fix:`/`revert:` 커밋·접근 전환을 IN/TS 기록 앵커로 삼고, 같은 턴에 발견+해결했다면 IN+TS를 함께 회고로 남긴다(TS 단독 금지 — 원인 추적이 끊긴다). *이 행동 규약은 always-on이어야 효과가 있으므로, 프로젝트는 이 책임 항목을 상시 로드되는 rules(CLAUDE.md/AGENTS.md 등)에도 둔다 — 이 스킬은 '어떻게(절차·CLI·스키마)'를 소유한다.*
 
 ## 디렉토리 구조 (프로젝트 측)
 
-모든 영역이 **append-only JSONL**(한 줄 = 한 entry)이다. track/insight 는 타입별
-aggregate 파일 1개에 누적한다 — `.jsonl` 의미론을 auditlog/worklog 와 일관화 (schema v1.2.0).
-entry 식별자는 파일 경로가 아니라 **record 내부의 `id` 필드**(primary key)다.
+track/release/insight 는 타입별 **N-Triples 파일 1개**(`<type>.nt`, 한 줄 = triple 하나)에 누적하고,
+auditlog/worklog 는 **JSONL**(한 줄 = 한 entry)로 남는다.
+entry 식별자는 파일 경로가 아니라 **기록의 `id`**(`.nt` 에서는 subject IRI 의 끝부분)다.
 
 ```
 agent-context/work-memory/
 ├── schema.yaml                 # 프로젝트 로컬 스키마 정의 (이 스킬에서 복제)
 ├── graph/
-│   └── work-memory.abox.ttl     # JSONL에서 생성한 관계 검증/관측용 projection
+│   └── work-memory.abox.ttl     # 정본(.nt)에서 생성한 관계 검증/관측용 projection
 ├── auditlog/                   # 자동 hook
 │   └── AU-YYYY-MM-DD.jsonl
 ├── worklog/                    # workflow TTL node 실행 기록 (수동 — wm_node.py new)
 │   └── WL-YYYY-MM-DD.jsonl
 │
 ├── track-record/               # ── 이슈 1건 라이프사이클 (타입별 aggregate) ──
-│   ├── issue-note.jsonl          (IN-NNNN …)
-│   ├── agent-decision.jsonl      (AD-NNNN …)
-│   ├── user-decision.jsonl       (UD-NNNN … structural=repo-ADR / boundary=drift 추적)
-│   ├── alternatives-record.jsonl (AR-NNNN … 결정 전 옵션+득실, AR→UD)
-│   └── trouble-shooting.jsonl    (TS-NNNN …)
+│   ├── issue-note.nt             (IN-NNNN …)
+│   ├── agent-decision.nt         (AD-NNNN …)
+│   ├── user-decision.nt          (UD-NNNN … structural=repo-ADR / boundary=drift 추적)
+│   ├── alternatives-record.nt    (AR-NNNN … 결정 전 옵션+득실, AR→UD)
+│   └── trouble-shooting.nt       (TS-NNNN …)
 │
 ├── release-record/             # ── 상태 축: 릴리스 타임라인 (타입별 aggregate) ──
-│   └── release-note.jsonl        (RN-NNNN … version/released_at/kind, current 는 derived)
+│   └── release-note.nt           (RN-NNNN … version/released_at/kind, current 는 derived)
 │
 └── insight-record/             # ── 추상화 그래디언트 (타입별 aggregate) ──
-    ├── episode.jsonl             (EP-NNNN …)
-    ├── pattern.jsonl             (PT-NNNN …)
-    └── principle.jsonl           (PR-NNNN …)
+    ├── episode.nt                (EP-NNNN …)
+    ├── pattern.nt                (PT-NNNN …)
+    └── principle.nt              (PR-NNNN …)
 ```
 
 > **마이그레이션**: 구버전(v1.1.x)은 `track-record/<type>/<ID>.jsonl` per-entry 파일이었다.
@@ -132,7 +132,9 @@ IN ──raised──> AD/UD ──followed-by──> ... ──resolved-by─�
                                                             PR
 ```
 
-## 공통 jsonl 스키마
+## 공통 기록 스키마
+
+`wm_node.py show` 등이 기록을 다루는 논리 구조다. 큐레이션 기록은 디스크에 `.nt` triple 로 저장되고, `source_path` 는 저장하지 않고 읽을 때 계산한다.
 
 ```json
 {
@@ -143,7 +145,7 @@ IN ──raised──> AD/UD ──followed-by──> ... ──resolved-by─�
   "node": ["discovery-s-001"],
   "tags": ["...", "..."],
   "created_at": "2026-05-22T15:30:00Z",
-  "source_path": "agent-context/work-memory/track-record/issue-note.jsonl",
+  "source_path": "agent-context/work-memory/track-record/issue-note.nt",
   "author": "user|agent|<agent-id>",
   "relations": [
     {"type": "resolved-by", "target": "TS-0017"}
@@ -237,7 +239,7 @@ python wm_query.py run --sparql "SELECT ..." --format json       # 임의 SPARQL
   (`MSO_WORKFLOW_CONTEXT_FALLBACK=score` 로 점수 폴백 opt-in). 본문은 `wm_context.py show <id>` 로 펼친다.
   총량 예산 `MSO_WORKFLOW_CONTEXT_MAX_CHARS`(기본 1200), 건수 상한 `MSO_WORKFLOW_CONTEXT_TOP_K`(기본 3, 관계 확장 이웃 포함),
   같은 세션 중복 방지(stdin 의 `session_id`)가 걸린다.
-- **폐기 여부(파생 validity)**: JSONL 에 저장하지 않는다(UD-0012). `supersedes`·`invalidated-by`·`rolls-back` 에서 도출한다
+- **폐기 여부(파생 validity)**: 기록에 저장하지 않는다(UD-0012). `supersedes`·`invalidated-by`·`rolls-back` 에서 도출한다
   (`active`/`superseded`/`invalidated`/`suspended`). 주입은 `superseded`/`invalidated` 를 제외하고, TTL 투영은 `wm:validity`,
   `wm:supersededBy`, 버전 정렬 키(`wm:versionKey`, `wm:validFromKey`, `wm:invalidatedInKey`)를 내보낸다.
   SPARQL 예시는 `references/queries/memory-active.rq`, `memory-valid-at-version.rq`, `memory-for-node.rq`.
@@ -356,7 +358,7 @@ python wm_context.py cursor set ca-s-010 --repo /path/to/corpus-analysis-mcp
 
 ## CLI: `wm_release.py` (release derived view, v0.7.0)
 
-상태(current/rollback 캐스케이드)는 저장하지 않으므로, 이 CLI가 JSONL 에서 매번 도출한다. stdlib 만 사용 — copy-form hook 배포를 위해 wm_node.py 와 독립이다.
+상태(current/rollback 캐스케이드)는 저장하지 않으므로, 이 CLI가 기록(`.nt`, 이행 전 `.jsonl`)에서 매번 도출한다. stdlib 만 사용 — copy-form hook 배포를 위해 wm_node.py 와 독립이다.
 
 ```bash
 # 현재 릴리스 도출 (rollback 이 아니고 rolls-back 대상도 아닌 RN 중 released_at 최신)
@@ -369,7 +371,7 @@ python wm_release.py validity [--id UD-0003] [--json]
 python wm_release.py context
 ```
 
-TTL projection 쪽에는 동일 view 의 SPARQL 정의가 [references/queries/](references/queries/) 에 있다 — `release-current.rq`, `release-invalidated-active.rq`, `release-revalidation-candidates.rq`. JSONL 스크립트와 SPARQL 은 같은 파생 규칙의 두 구현이며, 결과가 일치해야 한다.
+TTL projection 쪽에는 동일 view 의 SPARQL 정의가 [references/queries/](references/queries/) 에 있다 — `release-current.rq`, `release-invalidated-active.rq`, `release-revalidation-candidates.rq`. 이 CLI와 SPARQL 은 같은 파생 규칙의 두 구현이며, 결과가 일치해야 한다.
 
 상세 사용법: [references/cli.md](references/cli.md).
 
@@ -490,7 +492,7 @@ Antigravity가 기대하는 출력 스키마로 되감는다(PostToolUse → `{}
 |---|---|
 | **mso-scaffold-design** | work-memory 디렉토리가 scaffold(index.yaml) 에 등록되어 있어야 함. |
 | **mso-workflow-design** | workflow 의 decision/validation/eval 노드 변경 시 UD/AD entry 자동 생성 권장. 반복 IN/TS/EP/PT는 workflow TTL ABox 업데이트 후보 evidence로 사용한다. |
-| **mso-graph-observability** | work-memory JSONL runtime analysis와 별도로 TTL projection을 graph 관측 입력으로 확장 가능. artifact-stream graph 누락은 Markdown 직접 수정이 아니라 workflow TTL edge 보강으로 환류한다. |
+| **mso-graph-observability** | auditlog/worklog(JSONL) runtime analysis와 별도로 TTL projection을 graph 관측 입력으로 확장 가능. artifact-stream graph 누락은 Markdown 직접 수정이 아니라 workflow TTL edge 보강으로 환류한다. |
 | **mso-workflow-optimizer** | work-memory 를 읽기 전용으로 분석해 승격 후보·개선안·낡은 결정·품질 제안 리포트를 만든다. 제안을 채택해 entry 를 만드는 일은 이 스킬의 절차(`wm_node.py`)로 사용자 승인 뒤 한다. |
 | **simple-knowledge-zvec** | 본 스킬의 zvec 인덱싱 기반 라이브러리. |
 
@@ -506,7 +508,7 @@ zvec  (simple-knowledge-zvec 스킬 통해)
 
 ## 참고 자료
 
-- [references/schema.yaml](references/schema.yaml) — 공통 jsonl 스키마
+- [references/schema.yaml](references/schema.yaml) — 공통 기록 스키마
 - [references/tbox/work-memory-tbox.ttl](references/tbox/work-memory-tbox.ttl) — work-memory graph TBox
 - [references/shapes/work-memory-shapes.ttl](references/shapes/work-memory-shapes.ttl) — relation/lifecycle SHACL gate
 - [references/cli.md](references/cli.md) — wm_node.py 상세 사용법
@@ -514,6 +516,6 @@ zvec  (simple-knowledge-zvec 스킬 통해)
 - [scripts/wm_node.py](scripts/wm_node.py) — CLI 도구
 - [scripts/wm_context.py](scripts/wm_context.py) — 런타임 context-pack 검색 (lexical; 스코어링 정본)
 - [scripts/wm_release.py](scripts/wm_release.py) — release derived view (current/validity/context)
-- [scripts/wm_to_ttl.py](scripts/wm_to_ttl.py) — JSONL → TTL projection + SHACL validation
+- [scripts/wm_to_ttl.py](scripts/wm_to_ttl.py) — 정본(`.nt`, 이행 전 `.jsonl`) → TTL projection + SHACL validation
 - [references/queries/](references/queries/) — release view SPARQL (current/invalidated/revalidation)
 - [assets/templates/](assets/templates/) — 타입별 entry 템플릿

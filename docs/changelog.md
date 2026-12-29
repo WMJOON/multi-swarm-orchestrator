@@ -1,3 +1,15 @@
+## v0.19.1 (2026-12-29) — `mso-work-memory` 문서의 저장 형식 표기 정정
+
+### Fixed
+
+- **정본 표기** (`mso-work-memory` 0.18.1): v0.16.0 부터 큐레이션 기록(track-record·insight-record·release-record)의 정본은 `<type>.nt`(N-Triples)인데, `SKILL.md` 의 frontmatter 설명·소개·핵심 원리·폴더 구조·공통 스키마 예시·CLI 설명에는 JSONL 이 정본이라고 남아 있었다. '저장 형식' 절과 실제 동작에 맞췄다.
+- `source_path` 는 저장하지 않고 읽을 때 계산한다는 설명을 스키마 예시 앞에 적었다.
+- `auditlog`·`worklog` 의 JSONL 표기와 이행 설명은 그대로다. 코드 변경은 없다.
+
+### 알려진 한계
+
+- `SKILL.md` 가 가리키는 `references/cli.md`·`references/lifecycle.md` 가 저장소에 없다(이전부터 끊긴 링크).
+
 ## v0.19.0 (2026-12-20) — 실행 이력 기록(`wm_exec.py`)과 지표 어휘(`met:`)
 
 ### Added
